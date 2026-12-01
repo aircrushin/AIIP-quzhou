@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import threading
 import time
@@ -29,16 +30,18 @@ class StudioJobManager:
     def __init__(self, root: Path = PROJECT_ROOT) -> None:
         self.root = root
         self._lock = threading.Lock()
+        self._gpu_lock = threading.Lock()
         self._jobs: dict[str, dict[str, Any]] = {}
 
     def start_generate(self, payload: dict[str, Any]) -> dict[str, Any]:
         job_id = uuid.uuid4().hex[:10]
+        queued = self._gpu_lock.locked()
         job = {
             "job_id": job_id,
             "kind": "generate",
             "status": "running",
             "created_at": time.time(),
-            "note": "正在生成全平台文案、封面、配音与数字人成片...",
+            "note": "排队中，等待当前本地 GPU 任务完成..." if queued else "正在生成全平台文案、封面、配音与数字人成片...",
             "result": None,
             "error": None,
         }
@@ -47,19 +50,22 @@ class StudioJobManager:
 
         def _worker() -> None:
             try:
-                res = run_campaign(
-                    topic_id=payload.get("topic_id") or None,
-                    custom_brief=(payload.get("custom_brief") or "").strip() or None,
-                    platforms=payload.get("platforms") or None,
-                    video_platforms=payload.get("video_platforms") or ["douyin"],
-                    avatar_provider=payload.get("avatar_provider") or None,
-                    avatar_style=payload.get("avatar_style") or None,
-                    tts_provider=payload.get("tts_provider") or None,
-                    voice_id=payload.get("voice_id") or None,
-                    skip_video=bool(payload.get("skip_video", False)),
-                    cinematic_edit=payload.get("cinematic_edit"),
-                    root=self.root,
-                )
+                with self._gpu_lock:
+                    with self._lock:
+                        self._jobs[job_id]["note"] = "正在生成全平台文案、封面、配音与数字人成片..."
+                    res = run_campaign(
+                        topic_id=payload.get("topic_id") or None,
+                        custom_brief=(payload.get("custom_brief") or "").strip() or None,
+                        platforms=payload.get("platforms") or None,
+                        video_platforms=payload.get("video_platforms") or ["douyin"],
+                        avatar_provider=payload.get("avatar_provider") or None,
+                        avatar_style=payload.get("avatar_style") or None,
+                        tts_provider=payload.get("tts_provider") or None,
+                        voice_id=payload.get("voice_id") or None,
+                        skip_video=bool(payload.get("skip_video", False)),
+                        cinematic_edit=payload.get("cinematic_edit"),
+                        root=self.root,
+                    )
                 with self._lock:
                     self._jobs[job_id]["status"] = "completed"
                     self._jobs[job_id]["note"] = f"生成完成：{res['campaign_id']}"
@@ -77,12 +83,18 @@ class StudioJobManager:
         job_id = uuid.uuid4().hex[:10]
         campaign_id = str(payload.get("campaign_id", "")).strip()
         redrive = bool(payload.get("redrive_avatar", False))
+        queued = self._gpu_lock.locked()
+        running_note = (
+            "正在零额度重新混剪配乐与实景画卡..."
+            if not redrive
+            else "正在零额度重新驱动多动作库与混剪..."
+        )
         job = {
             "job_id": job_id,
             "kind": "recompose",
             "status": "running",
             "created_at": time.time(),
-            "note": "正在零额度重新混剪配乐与实景画卡..." if not redrive else "正在零额度重新驱动多动作库与混剪...",
+            "note": "排队中，等待当前本地 GPU 任务完成..." if queued else running_note,
             "result": None,
             "error": None,
         }
@@ -91,14 +103,17 @@ class StudioJobManager:
 
         def _worker() -> None:
             try:
-                src_dir = self.root / "output" / campaign_id
-                res = recompose_campaign(
-                    campaign_dir=src_dir,
-                    video_platforms=payload.get("video_platforms") or None,
-                    cinematic_edit=True,
-                    redrive_avatar=redrive,
-                    root=self.root,
-                )
+                with self._gpu_lock:
+                    with self._lock:
+                        self._jobs[job_id]["note"] = running_note
+                    src_dir = self.root / "output" / campaign_id
+                    res = recompose_campaign(
+                        campaign_dir=src_dir,
+                        video_platforms=payload.get("video_platforms") or None,
+                        cinematic_edit=True,
+                        redrive_avatar=redrive,
+                        root=self.root,
+                    )
                 with self._lock:
                     self._jobs[job_id]["status"] = "completed"
                     self._jobs[job_id]["note"] = f"混剪完成：{res['campaign_id']}"
@@ -120,6 +135,10 @@ class StudioJobManager:
             out = dict(job)
             out["elapsed_sec"] = round(time.time() - float(job["created_at"]), 1)
             return out
+
+    def active_count(self) -> int:
+        with self._lock:
+            return sum(1 for item in self._jobs.values() if item.get("status") == "running")
 
 
 def _safe_rel_url(path: Path, root: Path) -> str:
@@ -255,16 +274,38 @@ def create_studio_server(
     template_path = root / "src" / "quzhou_ip" / "templates" / "studio.html"
     if not template_path.exists():
         template_path = Path(__file__).resolve().parent / "templates" / "studio.html"
+    allowed_file_roots = [(root / "output").resolve(), (root / "assets").resolve()]
+    studio_token = os.getenv("QUZHOU_STUDIO_TOKEN", "").strip()
 
     class StudioHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
             return
+
+        def _send_cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Studio-Token")
+
+        def _is_authorized(self, payload: dict[str, Any]) -> bool:
+            if not studio_token:
+                return True
+            supplied = (
+                self.headers.get("X-Studio-Token")
+                or str(payload.get("token", ""))
+            ).strip()
+            return supplied == studio_token
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self._send_cors_headers()
+            self.end_headers()
 
         def _send_json(self, data: Any, status: int = HTTPStatus.OK) -> None:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self._send_cors_headers()
             self.end_headers()
             self.wfile.write(body)
 
@@ -303,8 +344,7 @@ def create_studio_server(
         def _serve_file(self, rel_path: str) -> None:
             decoded = urllib.parse.unquote(rel_path).lstrip("/")
             target = (root / decoded).resolve()
-            root_resolved = root.resolve()
-            if not target.is_relative_to(root_resolved) or not target.is_file():
+            if not any(target.is_relative_to(base) for base in allowed_file_roots) or not target.is_file():
                 self.send_error(HTTPStatus.NOT_FOUND, "File not found")
                 return
             mime, _ = mimetypes.guess_type(str(target))
@@ -325,6 +365,7 @@ def create_studio_server(
                         self.send_header("Accept-Ranges", "bytes")
                         self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
                         self.send_header("Content-Length", str(length))
+                        self._send_cors_headers()
                         self.end_headers()
                         try:
                             with target.open("rb") as fh:
@@ -344,6 +385,7 @@ def create_studio_server(
             self.send_header("Content-Type", content_type)
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(file_size))
+            self._send_cors_headers()
             self.end_headers()
             try:
                 with target.open("rb") as fh:
@@ -369,6 +411,15 @@ def create_studio_server(
                 return
             if path == "/api/overview":
                 self._send_json(build_overview_payload(root=root))
+                return
+            if path == "/api/health":
+                self._send_json(
+                    {
+                        "status": "ok",
+                        "active_jobs": job_manager.active_count(),
+                        "token_required": bool(studio_token),
+                    }
+                )
                 return
             if path.startswith("/api/campaigns/"):
                 cid = path[len("/api/campaigns/") :].strip("/")
@@ -404,10 +455,16 @@ def create_studio_server(
                 return
 
             if parsed.path == "/api/generate":
+                if not self._is_authorized(payload):
+                    self._send_json({"error": "需要有效的生成口令 (X-Studio-Token)"}, status=HTTPStatus.UNAUTHORIZED)
+                    return
                 job = job_manager.start_generate(payload)
                 self._send_json(job, status=HTTPStatus.ACCEPTED)
                 return
             if parsed.path == "/api/recompose":
+                if not self._is_authorized(payload):
+                    self._send_json({"error": "需要有效的生成口令 (X-Studio-Token)"}, status=HTTPStatus.UNAUTHORIZED)
+                    return
                 job = job_manager.start_recompose(payload)
                 self._send_json(job, status=HTTPStatus.ACCEPTED)
                 return

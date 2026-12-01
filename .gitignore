@@ -23,6 +23,8 @@ web/dist-ssr/
 third_party/
 output/
 submission_pack/
+tools/
+.playwright-cli/
 assets/avatar/actions/_cache/
 
 # OS / IDE
