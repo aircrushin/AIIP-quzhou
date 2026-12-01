@@ -1,0 +1,24 @@
+# 复用成熟开源数字人项目：GuijiAI/Duix-Avatar (原 HeyGem.ai) 轻量版
+# 仅启动核心口型驱动视频服务 heygem-gen-video (8383端口)，适配本机 RTX 4060 Ti 8GB 显存
+# 用法：先启动 Docker Desktop，再执行 docker compose -f docker-compose.duix-lite.yml up -d
+
+services:
+  heygem-gen-video:
+    image: guiji2025/heygem.ai
+    container_name: heygem-gen-video
+    restart: unless-stopped
+    runtime: nvidia
+    privileged: true
+    volumes:
+      - D:/heygem_data/face2face:/code/data
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+    shm_size: "4g"
+    ports:
+      - "8383:8383"
+    command: python /code/app_local.py

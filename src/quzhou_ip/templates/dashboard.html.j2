@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{{ pack.brand_slogan }} · {{ pack.persona_name }} 全平台宣发总览</title>
+<style>
+  :root {
+    --bg: #f6f2e9;
+    --card: #ffffff;
+    --ink: #172a28;
+    --muted: #586c68;
+    --teal: #1c3d3a;
+    --red: #b83b2a;
+    --gold: #c99a4e;
+    --line: #e4dccb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif; background: var(--bg); color: var(--ink); }
+  header {
+    background: linear-gradient(135deg, #102624, #1c3d3a 65%, #244d48);
+    color: #f7f3ea;
+    padding: 28px 36px;
+    border-bottom: 4px solid var(--gold);
+  }
+  .pill { display: inline-block; padding: 4px 14px; border-radius: 999px; background: var(--red); font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+  h1 { margin: 12px 0 6px; font-size: 28px; }
+  .meta { color: #dfcfb0; font-size: 14px; }
+  main { max-width: 1280px; margin: 24px auto 48px; padding: 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 6px 20px rgba(23,42,40,0.06); display: flex; flex-direction: column; }
+  .card-head { padding: 14px 18px; background: #faf7f0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .badge { font-weight: 700; color: var(--teal); }
+  .spec { font-size: 12px; color: var(--muted); }
+  .media { background: #102624; display: flex; justify-content: center; align-items: center; max-height: 320px; overflow: hidden; }
+  .media img, .media video { width: 100%; max-height: 320px; object-fit: contain; }
+  .body { padding: 16px 18px; font-size: 14px; line-height: 1.65; }
+  .title { font-size: 16px; font-weight: 700; margin-bottom: 8px; color: var(--ink); }
+  .label { font-size: 12px; font-weight: 700; color: var(--red); margin-top: 12px; margin-bottom: 4px; text-transform: uppercase; }
+  pre { white-space: pre-wrap; font-family: inherit; background: #faf8f2; padding: 10px 12px; border-radius: 10px; border: 1px solid #ece5d6; margin: 0; }
+  .tags { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { font-size: 12px; background: #edf3f1; color: var(--teal); padding: 3px 9px; border-radius: 999px; }
+  .foot { padding: 12px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); background: #fcfbf8; }
+  .guard { margin-top: 24px; background: #fff9ee; border: 1px solid #ead4a4; border-radius: 14px; padding: 16px 20px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="pill">{{ pack.brand_slogan }} · AI数字人全平台内容工厂</span>
+  <h1>{{ pack.topic_title }}</h1>
+  <div class="meta">数字人 IP：{{ pack.persona_name }} ｜ 批次号：{{ pack.campaign_id }} ｜ 生成时间：{{ pack.created_at }}</div>
+</header>
+<main>
+  <div class="grid">
+    {% for item in items %}
+    <section class="card">
+      <div class="card-head">
+        <span class="badge">{{ item.script.platform_label }}</span>
+        <span class="spec">{{ item.script.aspect_ratio }} · {{ item.script.resolution }} · 建议 {{ item.script.scheduled_time }} 发布</span>
+      </div>
+      <div class="media">
+        {% if item.video_rel %}
+          <video controls poster="{{ item.cover_rel }}" src="{{ item.video_rel }}"></video>
+        {% elif item.cover_rel %}
+          <img src="{{ item.cover_rel }}" alt="{{ item.script.title }}"/>
+        {% endif %}
+      </div>
+      <div class="body">
+        <div class="title">{{ item.script.title }}</div>
+        <div class="label">口播脚本（约 {{ item.duration_sec or item.script.estimated_duration_sec }} 秒）</div>
+        <pre>{{ item.script.spoken_script }}</pre>
+        <div class="label">平台发布文案</div>
+        <pre>{{ item.script.caption_body }}</pre>
+        <div class="tags">
+          {% for tag in item.script.hashtags %}<span class="tag">#{{ tag }}</span>{% endfor %}
+        </div>
+      </div>
+      <div class="foot">引擎：{{ item.provider }} ｜ {{ item.mode_note }}</div>
+    </section>
+    {% endfor %}
+  </div>
+  <section class="guard">
+    <strong>文旅合规与 AIGC 发布校验清单</strong>
+    <ul>
+      {% for note in pack.compliance_notes %}<li>{{ note }}</li>{% endfor %}
+    </ul>
+  </section>
+</main>
+</body>
+</html>

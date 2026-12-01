@@ -1,0 +1,65 @@
+# 南孔圣地·衢州有礼 —— AI 数字人 IP「衢有礼」全平台营销内容工坊
+
+本项目面向衢州文旅日常宣发与热点响应场景，打造可落地、低运维、**优先复用成熟开源项目**的 AI 数字人 IP 与全平台营销内容生产线。输入一句话热点简报或内置文旅选题，即可在 **3–6 分钟**内一键产出 **抖音（9:16）/ 小红书（3:4）/ 微信视频号（9:16）/ B站（16:9）/ 微信公众号 / 微博** 六端差异化文案、多规格封面、自然配音字幕、多动作真人口型成片与自动发布清单，并配套 **本地 Web 交互式运营工坊（`quzhou-ip studio`）** 与 **60 秒参赛/路演样片生成管线**。
+
+## 1. 数字人 IP 与核心能力亮点
+
+- **文化人格「衢有礼」（QuYouli）**：与「南孔爷爷」「快乐小鹿」形成矩阵互补，24 岁新中式青年数字推荐官形象——青瓷黛宋韵汉服 + 烂柯山围棋子玉簪 + 开场/收尾标志性「作揖礼」（`config/ip_persona.yaml`）。
+- **同图首尾帧 4 动作无缝动作库**：基于同一张写实母版锚定 `action_zuoyi`（作揖迎客）、`action_explain`（摊掌讲解）、`action_recommend`（侧身引荐）与 `action_idle`（自然待机），由 `action_choreographer.py` 按字幕语义自动编排节拍，消除站桩僵硬感。
+- **双引擎分级数字人驱动（本地零成本 + 商业旗舰）**：默认调用本地 RTX 4060 Ti 8GB + **MuseTalk 1.5** 实时推理口型，面向日常热点快反实现单条视频边际 API 费用 **¥0**；针对重点文旅主推宣传片，可无缝切换商业端到端数字人引擎（如即梦 `Dreamina Avatar 1.5`），通过音频指纹毫秒对轨、无水印裁切与既有 AI 导演编排无损接入同一套 6 端合成管线；并内置 `recompose` 零额度重混剪模式（20 秒内更新配乐、实景画卡与动态景别）。
+- **AI 导演引擎 + 13 组实景 B-Roll 画卡**：`director.py` 解析逐句 SRT 关键词自动切入 13 组 CC BY-SA 4.0 / CC0 实景照片（含水亭门夜景、孔氏南宗家庙、烂柯山围棋、江郎山、廿八都、龙游石窟、三头一掌、炭炉烤饼、常山双柚汁等，溯源见 `assets/broll/CREDITS.md`），竖屏叠加圆角数字人 PiP，横屏左实景右人像。
+- **零成本国风声学设计**：`audio_designer.py` 本地合成五声古筝宋韵配乐（`guofeng_elegant.wav` / `guofeng_upbeat.wav`，按美食/夜游题材自动匹配）与实景入画玉磬轻音（`sfx_broll_chime.wav`），混音链路内置 `-16 LUFS` 广电响度归一化与 FFmpeg `sidechaincompress` 人声侧链闪避。
+- **交互式 Web 运营工坊（`quzhou-ip studio`）**：原生 Python `ThreadingHTTPServer` + 宋韵青瓷金前端界面，支持一键策划出片、历史批次切换、6 端成片预览与文案复制、**点击多轨时间轴（动作轨 / 实景 B-Roll 轨 / 动态景别轨）直达对应画面**、零额度重混剪与 60s 路演样片一键播放。
+
+## 2. 成熟项目复用与降本增效实测
+
+| 维度 | 传统文旅外拍宣发 | 「衢有礼」AI 内容工坊 | 提升效果 |
+| --- | --- | --- | --- |
+| 单条视频制作成本 | ¥5,000 – ¥15,000 | 日常本地快反 **¥0** / 旗舰商业 Avatar **数元级** | **降本 99%+** |
+| 6 平台全案交付周期 | 3 – 5 天跨团队协作 | **3 – 6 分钟**端到端自动生成 | **提效 30×+** |
+| 改配乐 / 换实景迭代 | 重新剪辑渲染耗时长 | `quzhou-ip recompose` **~20 秒 / 0 额度** | 极速复用迭代 |
+| 成熟开源生态复用 | 从零开发维护成本高 | `MuseTalk 1.5` + `Duix-Avatar` + `LiveTalking` + `social-auto-upload` | 稳定可控可商用 |
+
+## 3. 快速开始
+
+### 启动本地 Web 交互式运营工坊（答辩 / 路演 / 日常推荐）
+```powershell
+.venv\Scripts\quzhou-ip.exe studio --open
+# 默认访问 http://127.0.0.1:8765
+```
+
+### 命令行一键出片与零额度重混剪
+```powershell
+# 1. 查看内置衢州文旅选题库
+.venv\Scripts\quzhou-ip.exe topics
+
+# 2. 一键生成多动作 MuseTalk 1.5 成片 + 国风配乐 + 6 端营销包
+.venv\Scripts\quzhou-ip.exe generate --topic ancient_city_night --video-platforms douyin,xiaohongshu,shipinhao,bilibili
+
+# 3. 一句话自定义热点简报（自动按美食/山水/通用分类匹配地标与剧本）
+.venv\Scripts\quzhou-ip.exe generate --brief "五一坐高铁来衢州逛水亭门夜景，再吃鲜辣鸭头和炭炉烤饼" --video-platforms douyin
+
+# 4. 零 API 额度升级已有批次的实景 B-Roll 与国风闪避配乐（复用已有口型与配音）
+.venv\Scripts\quzhou-ip.exe recompose --campaign-dir output\20261128_195413_xianla_food_tour
+
+# 5. 生成 / 重建 60 秒参赛路演样片（0 额度，输出至 output/award_showcase/quyouli_award_showcase_60s.mp4）
+.venv\Scripts\python.exe scripts\build_award_showcase.py
+
+# 6. 推送文案至 LiveTalking 24 小时直播间 / 检查本机服务状态
+.venv\Scripts\quzhou-ip.exe doctor
+.venv\Scripts\quzhou-ip.exe live-push --text "各位贵客作揖有礼啦，今晚水亭门花灯已亮！"
+```
+
+### 运行自动化测试
+```powershell
+.venv\Scripts\pytest.exe -q
+```
+
+## 4. 目录结构
+
+- `config/`：IP 人设（`ip_persona.yaml`）、6 端规格（`platforms.yaml`）、4 动作库（`action_library.yaml`）、13 组实景库（`broll_library.yaml`）、引擎与声学配置（`runtime.yaml`）
+- `knowledge/quzhou_knowledge.yaml`：衢州文旅知识库（景点、美食、惠民政策合规提示与差异化选题）
+- `assets/`：写实/3D 母版形象、4 动作无缝素材、13 组 CC 授权衢州实景照片及 `CREDITS.md`、本地合成国风 WAV 音频
+- `src/quzhou_ip/`：差异化内容生成（支持模板 / OpenAI / Anthropic）、配音字幕、动作编排、AI 导演、声学设计、视觉渲染、MuseTalk/Duix/LiveTalking 引擎、Web 运营工坊（`studio_server.py` + `templates/studio.html`）与 CLI
+- `scripts/`：`build_award_showcase.py`（60s 路演样片构建器）及 MuseTalk / Duix-Avatar / social-auto-upload 一键部署脚本
+- `output/`：按批次生成的 6 端成片、封面、发布清单、看板及 `award_showcase/quyouli_award_showcase_60s.mp4`

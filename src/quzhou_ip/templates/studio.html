@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>衢有礼 · AI 文旅数字人内容工坊</title>
+  <style>
+    :root {
+      --bg-deep: #091618;
+      --bg-panel: #102427;
+      --bg-card: #152f33;
+      --border: rgba(226, 180, 102, 0.24);
+      --gold: #e2b466;
+      --gold-soft: #f5dfb0;
+      --ivory: #f6efe2;
+      --muted: #9eb7b4;
+      --red: #c84b31;
+      --jade: #59b39d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: radial-gradient(circle at 12% 10%, #153539 0%, #091618 55%, #060f11 100%);
+      color: var(--ivory);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 22, 24, 0.88);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand-left { display: flex; align-items: center; gap: 16px; }
+    .avatar-ring {
+      width: 56px; height: 56px; border-radius: 50%; object-fit: cover; object-position: top;
+      border: 2px solid var(--gold); box-shadow: 0 0 20px rgba(226, 180, 102, 0.35);
+    }
+    .brand-kicker {
+      display: inline-block; font-size: 11px; letter-spacing: 1.5px;
+      background: var(--red); color: #fff; padding: 2px 10px; border-radius: 999px; margin-bottom: 4px;
+    }
+    .brand-title { font-size: 20px; font-weight: 700; margin: 0; color: var(--gold-soft); }
+    .brand-sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .pill {
+      font-size: 12px; padding: 6px 12px; border-radius: 999px;
+      background: rgba(226, 180, 102, 0.10); border: 1px solid var(--border); color: var(--gold-soft);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--jade); }
+    .layout {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 22px;
+      padding: 22px 28px 40px;
+      max-width: 1580px;
+      margin: 0 auto;
+    }
+    .panel {
+      background: rgba(16, 36, 39, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+    }
+    .panel h2 {
+      margin: 0 0 14px; font-size: 16px; color: var(--gold); display: flex;
+      align-items: center; justify-content: space-between;
+    }
+    .topic-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .topic-btn {
+      text-align: left; padding: 10px 11px; border-radius: 10px;
+      background: var(--bg-card); border: 1px solid rgba(255,255,255,0.08); color: var(--ivory);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .topic-btn:hover, .topic-btn.active {
+      border-color: var(--gold); background: rgba(226, 180, 102, 0.14);
+    }
+    .topic-btn strong { display: block; font-size: 13px; color: var(--gold-soft); margin-bottom: 3px; }
+    .topic-btn span { font-size: 11px; color: var(--muted); }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+    textarea, select, input[type="text"] {
+      width: 100%; border-radius: 10px; border: 1px solid var(--border);
+      background: #0b1b1d; color: var(--ivory); padding: 10px 12px; font-size: 13px;
+      font-family: inherit;
+    }
+    textarea { min-height: 68px; resize: vertical; }
+    .check-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip-check {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+      padding: 6px 10px; border-radius: 8px; background: var(--bg-card);
+      border: 1px solid rgba(255,255,255,0.09); cursor: pointer;
+    }
+    .form-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-primary {
+      width: 100%; margin-top: 16px; padding: 12px 16px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, #c84b31, #e2954b); color: #fff;
+      font-size: 14px; font-weight: 700; cursor: pointer; letter-spacing: 0.5px;
+      box-shadow: 0 8px 22px rgba(200, 75, 49, 0.35);
+    }
+    .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+    .btn-ghost {
+      padding: 7px 12px; border-radius: 9px; background: rgba(226, 180, 102, 0.12);
+      border: 1px solid var(--border); color: var(--gold-soft); font-size: 12px; cursor: pointer;
+    }
+    .btn-ghost:hover { background: rgba(226, 180, 102, 0.22); }
+    .job-box {
+      margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 12px;
+      background: rgba(89, 179, 157, 0.12); border: 1px solid rgba(89, 179, 157, 0.35);
+      display: none;
+    }
+    .campaign-list { margin-top: 16px; max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .camp-item {
+      padding: 10px 12px; border-radius: 10px; background: var(--bg-card);
+      border: 1px solid rgba(255,255,255,0.07); cursor: pointer;
+    }
+    .camp-item.active { border-color: var(--gold); background: rgba(226, 180, 102, 0.14); }
+    .camp-item .t { font-size: 13px; font-weight: 600; color: var(--ivory); }
+    .camp-item .m { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+      background: var(--bg-card); color: var(--muted); font-size: 13px; cursor: pointer;
+    }
+    .tab.active { background: var(--gold); color: #102427; font-weight: 700; border-color: var(--gold); }
+    .stage-grid { display: grid; grid-template-columns: minmax(280px, 430px) 1fr; gap: 20px; align-items: start; }
+    .player-wrap {
+      background: #050c0d; border-radius: 14px; border: 1px solid var(--border);
+      overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 360px;
+    }
+    video { width: 100%; max-height: 540px; display: block; background: #000; }
+    .cover-preview { width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; background: #071214; border: 1px solid rgba(255,255,255,0.08); }
+    .copy-card {
+      background: #0b1b1d; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
+      padding: 14px; margin-top: 12px;
+    }
+    .copy-card pre {
+      white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 13px;
+      line-height: 1.65; color: #e8e2d5; margin: 8px 0 0; max-height: 220px; overflow-y: auto;
+    }
+    .timeline-box {
+      margin-top: 18px; padding: 14px 16px; border-radius: 12px;
+      background: #0b1b1d; border: 1px solid var(--border);
+    }
+    .track-label { font-size: 12px; color: var(--gold-soft); margin: 10px 0 6px; font-weight: 600; }
+    .track-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seg {
+      font-size: 11px; padding: 5px 9px; border-radius: 8px; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.12); transition: transform 0.12s;
+    }
+    .seg:hover { transform: translateY(-1px); border-color: #fff; }
+    .seg-zuoyi { background: rgba(200, 75, 49, 0.32); color: #ffd4c9; }
+    .seg-explain { background: rgba(89, 179, 157, 0.28); color: #d5fff4; }
+    .seg-recommend { background: rgba(226, 180, 102, 0.28); color: #ffefc7; }
+    .seg-idle { background: rgba(158, 183, 180, 0.18); color: #d1e3e1; }
+    .seg-broll { background: rgba(226, 180, 102, 0.22); color: var(--gold-soft); border-color: rgba(226, 180, 102, 0.45); }
+    .seg-cam { background: rgba(66, 133, 140, 0.24); color: #c7eef2; }
+    .meta-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .badge { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.08); color: var(--gold-soft); }
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; }
+      .stage-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand-left">
+      <img id="personaPortrait" class="avatar-ring" src="" alt="衢有礼" />
+      <div>
+        <span class="brand-kicker" id="brandSlogan">南孔圣地 · 衢州有礼</span>
+        <h1 class="brand-title">「衢有礼」AI 文旅数字人内容工坊</h1>
+        <p class="brand-sub">同图多动作无缝编排 × 本地 GPU MuseTalk 1.5 × 实景 B-Roll × 国风闪避配乐</p>
+      </div>
+    </div>
+    <div class="pill-row" id="capPills"></div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <h2>一键策划与出片控制台</h2>
+      <div class="topic-grid" id="topicGrid"></div>
+
+      <label>自定义热点简报（留空则使用上方内置文旅选题）</label>
+      <textarea id="customBrief" placeholder="例如：五一坐高铁来衢州逛水亭门夜景，再吃鲜辣鸭头配冰镇双柚汁"></textarea>
+
+      <label>合成视频目标平台</label>
+      <div class="check-row">
+        <label class="chip-check"><input type="checkbox" name="vp" value="douyin" checked />抖音 9:16</label>
+        <label class="chip-check"><input type="checkbox" name="vp" value="xiaohongshu" />小红书 3:4</label>
+        <label class="chip-check"><input type="checkbox" name="vp" value="shipinhao" />视频号 9:16</label>
+        <label class="chip-check"><input type="checkbox" name="vp" value="bilibili" />B站 16:9</label>
+      </div>
+
+      <div class="form-2col">
+        <div>
+          <label>驱动引擎</label>
+          <select id="avatarProvider">
+            <option value="musetalk" selected>MuseTalk 1.5（本地GPU口型）</option>
+            <option value="ditto">Ditto TalkingHead（实验：本地GPU全脸）</option>
+            <option value="local_preview">秒出动态多动作预览</option>
+          </select>
+        </div>
+        <div>
+          <label>配音音色</label>
+          <select id="voiceId">
+            <option value="warm_bestie" selected>温暖闺蜜（speech-2.8-hd）</option>
+            <option value="gentle_senior">温润知性</option>
+            <option value="soft_girl">软萌清甜</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btnGenerate">一键生成全平台内容与视频</button>
+      <div class="job-box" id="jobBox"></div>
+
+      <h2 style="margin-top:20px;">历史宣发批次 <span id="campCount" style="font-size:12px;color:var(--muted);"></span></h2>
+      <div class="campaign-list" id="campaignList"></div>
+    </section>
+
+    <section class="panel">
+      <h2>
+        <span id="activeTitle">审片台与多轨导演时间轴</span>
+        <span style="display:flex;gap:8px;">
+          <button class="btn-ghost" id="btnShowcase" style="display:none;">播放 60s 参赛路演样片</button>
+          <button class="btn-ghost" id="btnRemix">零额度升级配乐混剪</button>
+        </span>
+      </h2>
+      <div class="tabs" id="platformTabs"></div>
+      <div class="stage-grid">
+        <div class="player-wrap" id="playerWrap">
+          <video id="mainVideo" controls playsinline preload="metadata"></video>
+        </div>
+        <div>
+          <div class="meta-badges" id="metaBadges"></div>
+          <img id="coverImg" class="cover-preview" src="" alt="平台封面" />
+          <div class="copy-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong id="scriptTitle" style="font-size:14px;color:var(--gold-soft);"></strong>
+              <button class="btn-ghost" id="btnCopy">复制发布文案</button>
+            </div>
+            <pre id="scriptCaption"></pre>
+          </div>
+        </div>
+      </div>
+      <div class="timeline-box" id="timelineBox">
+        <div style="font-size:13px;color:var(--ivory);font-weight:600;">多轨编排时间轴（点击任意节点直接跳转对应视频画面）</div>
+        <div class="track-label">动作编排轨（同图首尾帧 4 动作无缝拼接）</div>
+        <div class="track-bar" id="trackActions"></div>
+        <div class="track-label">文旅实景 B-Roll 轨（按字幕关键词自动卡点切入 + 玉磬轻提示音）</div>
+        <div class="track-bar" id="trackBroll"></div>
+        <div class="track-label">动态景别轨（中景缓推 / 微近景 / 呼吸拉远）</div>
+        <div class="track-bar" id="trackCamera"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let state = { overview: null, selectedTopic: 'ancient_city_night', activeCampaign: null, activePlatform: 'douyin' };
+
+    async function fetchJson(url, opts) {
+      const resp = await fetch(url, opts);
+      return await resp.json();
+    }
+
+    function renderHeader(ov) {
+      document.getElementById('personaPortrait').src = ov.persona.portrait_url;
+      document.getElementById('brandSlogan').textContent = ov.persona.brand_slogan;
+      const c = ov.capabilities;
+      const pills = [
+        `<span class="pill"><span class="dot"></span>Ditto 全脸驱动 ${c.ditto_ready ? 'GPU 就绪' : '待部署'}</span>`,
+        `<span class="pill"><span class="dot"></span>MuseTalk 1.5 ${c.musetalk_ready ? 'GPU 就绪' : '待部署'}</span>`,
+        `<span class="pill"><span class="dot"></span>${c.action_count} 动作无缝库</span>`,
+        `<span class="pill"><span class="dot"></span>${c.broll_count} 组衢州实景画卡</span>`,
+        `<span class="pill"><span class="dot"></span>国风配乐人声闪避</span>`,
+        `<span class="pill">视频生成边际成本 ¥0</span>`
+      ];
+      document.getElementById('capPills').innerHTML = pills.join('');
+      const btnShow = document.getElementById('btnShowcase');
+      if (c.showcase_url) {
+        btnShow.style.display = 'inline-block';
+        btnShow.onclick = () => {
+          const v = document.getElementById('mainVideo');
+          v.style.display = 'block';
+          v.src = c.showcase_url;
+          v.setAttribute('data-src', c.showcase_url);
+          v.play();
+        };
+      }
+    }
+
+    function renderTopics(topics) {
+      const grid = document.getElementById('topicGrid');
+      grid.innerHTML = topics.map(t => `
+        <button class="topic-btn ${t.id === state.selectedTopic ? 'active' : ''}" data-id="${t.id}">
+          <strong>${t.title.split('：')[0]}</strong>
+          <span>${t.category}</span>
+        </button>`).join('');
+      grid.querySelectorAll('.topic-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.selectedTopic = btn.dataset.id;
+          renderTopics(topics);
+        };
+      });
+    }
+
+    function renderCampaignList(campaigns) {
+      document.getElementById('campCount').textContent = `共 ${campaigns.length} 批`;
+      const list = document.getElementById('campaignList');
+      list.innerHTML = campaigns.map(c => `
+        <div class="camp-item ${state.activeCampaign && state.activeCampaign.campaign_id === c.campaign_id ? 'active' : ''}" data-cid="${c.campaign_id}">
+          <div class="t">${c.topic_title}</div>
+          <div class="m">${c.campaign_id} · 视频 ${c.video_platforms.length} 端 ${c.has_actions ? '· 多动作库' : ''}</div>
+        </div>`).join('');
+      list.querySelectorAll('.camp-item').forEach(el => {
+        el.onclick = () => loadCampaign(el.dataset.cid);
+      });
+    }
+
+    function seekVideo(sec) {
+      const v = document.getElementById('mainVideo');
+      if (!isNaN(sec)) { v.currentTime = Math.max(0, sec); v.play(); }
+    }
+
+    function renderPlatformStage() {
+      const detail = state.activeCampaign;
+      if (!detail) return;
+      const keys = Object.keys(detail.platforms);
+      if (!detail.platforms[state.activePlatform]) {
+        state.activePlatform = keys.find(k => detail.platforms[k].video_url) || keys[0];
+      }
+      const tabs = document.getElementById('platformTabs');
+      tabs.innerHTML = keys.map(k => {
+        const p = detail.platforms[k];
+        const mark = p.video_url ? '🎬 ' : '📝 ';
+        return `<button class="tab ${k === state.activePlatform ? 'active' : ''}" data-k="${k}">${mark}${p.script.platform_label} (${p.script.aspect_ratio})</button>`;
+      }).join('');
+      tabs.querySelectorAll('.tab').forEach(b => {
+        b.onclick = () => { state.activePlatform = b.dataset.k; renderPlatformStage(); };
+      });
+
+      const cur = detail.platforms[state.activePlatform];
+      const v = document.getElementById('mainVideo');
+      if (cur.video_url) {
+        v.style.display = 'block';
+        v.poster = cur.cover_url || '';
+        if (v.getAttribute('data-src') !== cur.video_url) {
+          v.src = cur.video_url;
+          v.setAttribute('data-src', cur.video_url);
+        }
+      } else {
+        v.style.display = 'none';
+      }
+      document.getElementById('coverImg').src = cur.cover_url || '';
+      document.getElementById('scriptTitle').textContent = cur.script.title;
+      document.getElementById('scriptCaption').textContent = cur.script.caption_body;
+      document.getElementById('metaBadges').innerHTML = [
+        `<span class="badge">分辨率 ${cur.script.resolution}</span>`,
+        `<span class="badge">建议发布 ${cur.script.scheduled_time}</span>`,
+        cur.action_plan ? `<span class="badge">${cur.action_plan.beats.length} 动作节拍</span>` : '',
+        cur.director_plan ? `<span class="badge">${cur.director_plan.broll_inserts.length} 实景画卡</span>` : ''
+      ].join('');
+
+      const actEl = document.getElementById('trackActions');
+      if (cur.action_plan && cur.action_plan.beats) {
+        actEl.innerHTML = cur.action_plan.beats.map(b => {
+          const cls = b.action_id.includes('zuoyi') ? 'seg-zuoyi' : b.action_id.includes('recommend') ? 'seg-recommend' : b.action_id.includes('idle') ? 'seg-idle' : 'seg-explain';
+          return `<span class="seg ${cls}" onclick="seekVideo(${b.start_sec})">${b.label} ${b.start_sec.toFixed(1)}s</span>`;
+        }).join('');
+      } else {
+        actEl.innerHTML = '<span class="seg seg-idle">该批次未启用多动作编排轨</span>';
+      }
+
+      const brEl = document.getElementById('trackBroll');
+      if (cur.director_plan && cur.director_plan.broll_inserts && cur.director_plan.broll_inserts.length) {
+        brEl.innerHTML = cur.director_plan.broll_inserts.map(b =>
+          `<span class="seg seg-broll" onclick="seekVideo(${b.start_sec})">${b.title} (${b.start_sec.toFixed(1)}–${b.end_sec.toFixed(1)}s)</span>`
+        ).join('');
+      } else {
+        brEl.innerHTML = '<span class="seg seg-idle">无实景画卡</span>';
+      }
+
+      const camEl = document.getElementById('trackCamera');
+      if (cur.director_plan && cur.director_plan.camera_beats && cur.director_plan.camera_beats.length) {
+        camEl.innerHTML = cur.director_plan.camera_beats.map(c =>
+          `<span class="seg seg-cam" onclick="seekVideo(${c.start_sec})">${c.shot_type} ${c.start_sec.toFixed(1)}s</span>`
+        ).join('');
+      } else {
+        camEl.innerHTML = '<span class="seg seg-idle">固定机位</span>';
+      }
+    }
+
+    async function loadCampaign(cid) {
+      const detail = await fetchJson(`/api/campaigns/${encodeURIComponent(cid)}`);
+      state.activeCampaign = detail;
+      document.getElementById('activeTitle').textContent = `审片台 · ${detail.topic_title}`;
+      renderCampaignList(state.overview.campaigns);
+      renderPlatformStage();
+    }
+
+    async function pollJob(jobId) {
+      const box = document.getElementById('jobBox');
+      box.style.display = 'block';
+      while (true) {
+        const job = await fetchJson(`/api/jobs/${jobId}`);
+        box.textContent = `[${job.status}] ${job.note} (${job.elapsed_sec}s)` + (job.error ? ` — ${job.error}` : '');
+        if (job.status === 'completed') {
+          await init(job.result && job.result.campaign_id);
+          break;
+        }
+        if (job.status === 'failed') break;
+        await new Promise(r => setTimeout(r, 2500));
+      }
+      document.getElementById('btnGenerate').disabled = false;
+    }
+
+    document.getElementById('btnGenerate').onclick = async () => {
+      const vps = [...document.querySelectorAll('input[name="vp"]:checked')].map(i => i.value);
+      const brief = document.getElementById('customBrief').value.trim();
+      document.getElementById('btnGenerate').disabled = true;
+      const job = await fetchJson('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic_id: brief ? null : state.selectedTopic,
+          custom_brief: brief || null,
+          video_platforms: vps.length ? vps : ['douyin'],
+          avatar_provider: document.getElementById('avatarProvider').value,
+          voice_id: document.getElementById('voiceId').value,
+          cinematic_edit: true
+        })
+      });
+      pollJob(job.job_id);
+    };
+
+    document.getElementById('btnRemix').onclick = async () => {
+      if (!state.activeCampaign) return;
+      const job = await fetchJson('/api/recompose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaign_id: state.activeCampaign.campaign_id, redrive_avatar: false })
+      });
+      pollJob(job.job_id);
+    };
+
+    document.getElementById('btnCopy').onclick = async () => {
+      const text = document.getElementById('scriptCaption').textContent;
+      if (navigator.clipboard) await navigator.clipboard.writeText(text);
+      document.getElementById('btnCopy').textContent = '已复制';
+      setTimeout(() => { document.getElementById('btnCopy').textContent = '复制发布文案'; }, 1400);
+    };
+
+    async function init(preferredCid) {
+      const ov = await fetchJson('/api/overview');
+      state.overview = ov;
+      renderHeader(ov);
+      renderTopics(ov.topics);
+      renderCampaignList(ov.campaigns);
+      const firstCid = preferredCid || (ov.campaigns.find(c => c.has_actions && c.video_platforms.length) || ov.campaigns[0] || {}).campaign_id;
+      if (firstCid) await loadCampaign(firstCid);
+    }
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+project:
+  name: "quzhou-digital-ip"
+  output_root: "output"
+  assets_root: "assets"
+
+llm:
+  # 默认 auto：若环境变量中配置了 OPENAI_API_KEY / ANTHROPIC_AUTH_TOKEN 则可开启智能改写，
+  # 否则自动降级为内置高质量文旅模板引擎（零费用、确定性可复现）。
+  mode: "template"  # template | openai_compatible | anthropic
+  timeout_sec: 45
+
+tts:
+  # 支持: minimax_speech (MiniMax speech-2.8-hd 超自然真人感配音，默认) | edge_tts (免费离线备选) | duix_fish (声音克隆) | cosyvoice (本地/API)
+  provider: "minimax_speech"
+  minimax_speech:
+    model: "speech-2.8-hd"
+    voice_id: "Chinese (Mandarin)_Warm_Bestie"
+    speed: 1.0
+    vol: 1.0
+    pitch: 0
+    sample_rate: 44100
+    bitrate: 256000
+    voice_presets:
+      gentle_senior: "Chinese (Mandarin)_Gentle_Senior"
+      warm_bestie: "Chinese (Mandarin)_Warm_Bestie"
+      soft_girl: "Chinese (Mandarin)_Soft_Girl"
+      sweet_lady: "Chinese (Mandarin)_Sweet_Lady"
+      wise_women: "Chinese (Mandarin)_Wise_Women"
+  edge_tts:
+    voice: "zh-CN-XiaoxiaoNeural"
+    rate: "+4%"
+    pitch: "+0Hz"
+  duix_fish:
+    endpoint: "http://127.0.0.1:18180/v1/invoke"
+    reference_audio: "assets/avatar/quyouli_voice_ref.wav"
+    reference_text: "各位贵客安好，作揖有礼啦！我是衢州文旅推荐官衢有礼。"
+  cosyvoice:
+    endpoint: "http://127.0.0.1:50000/inference_zero_shot"
+    prompt_audio: "assets/avatar/quyouli_voice_ref.wav"
+    prompt_text: "各位贵客安好，作揖有礼啦！我是衢州文旅推荐官衢有礼。"
+
+avatar:
+  # 核心复用策略：默认支持成熟的开源数字人项目，未启动外部GPU服务时可降级到 local_preview 快速出片验稿
+  # 支持: local_preview | duix_avatar | musetalk | ditto | livetalking | commercial_webhook
+  provider: "musetalk"
+  # 视觉形象风格：realistic（真人电影写实版）| virtual_3d（高颜值次时代3D国风虚拟人版）
+  style: "realistic"
+  base_video: "assets/avatar/quyouli_base_25fps.mp4"
+  base_videos:
+    realistic: "assets/avatar/quyouli_base_25fps.mp4"
+    virtual_3d: ""
+  base_image: "assets/avatar/quyouli_real.png"
+  portraits:
+    realistic: "assets/avatar/quyouli_real.png"
+    virtual_3d: "assets/avatar/quyouli_virtual_3d.png"
+  # 兼容单图覆盖路径（若显式指定其他自定义图片路径时生效）
+  custom_portrait: ""
+  action_library:
+    enabled: true
+    config_path: "config/action_library.yaml"
+    crossfade_sec: 0.20
+    opening_action: "action_zuoyi"
+    closing_action: "action_zuoyi"
+    cache_dir: "assets/avatar/actions/_cache"
+  duix_avatar:
+    # 复用 GuijiAI/Duix-Avatar (原 HeyGem.ai) docker-compose-lite.yml (适配 RTX 4060 Ti 8GB)
+    api_base: "http://127.0.0.1:8383"
+    shared_data_dir: "D:/heygem_data/face2face"
+    chaofen: 0
+    watermark_switch: 0
+    poll_interval_sec: 3
+    timeout_sec: 600
+  musetalk:
+    # 复用 TMElyralab/MuseTalk 1.5（本地 PyTorch 直接推理，8GB 显存友好）
+    repo_dir: "D:/AIIP-quzhou/third_party/MuseTalk"
+    python_exe: "D:/AIIP-quzhou/third_party/MuseTalk/.venv/Scripts/python.exe"
+    version: "v15"
+    unet_model_path: "models/musetalkV15/unet.pth"
+    unet_config: "models/musetalkV15/musetalk.json"
+    whisper_dir: "models/whisper"
+    batch_size: 4
+    parsing_mode: "jaw"
+    extra_margin: 10
+    use_float16: true
+  ditto:
+    # 复用 antgroup/ditto-talkinghead PyTorch 版（端到端音频驱动全脸微表情+眉眼+头姿+口型，适配 8GB 显存）
+    repo_dir: "D:/AIIP-quzhou/third_party/ditto-talkinghead"
+    python_exe: "D:/AIIP-quzhou/third_party/ditto-talkinghead/.venv/Scripts/python.exe"
+    data_root: "D:/AIIP-quzhou/third_party/ditto-talkinghead/checkpoints/ditto_pytorch"
+    cfg_pkl: "D:/AIIP-quzhou/third_party/ditto-talkinghead/checkpoints/ditto_cfg/v0.4_hubert_cfg_pytorch.pkl"
+    # source_mode: video（融合多动作手势库+全脸表情+轻量头姿）| image（单图全自由度头姿与全脸表情）
+    source_mode: "image"
+    # 情绪引导：0=Angry, 1=Disgust, 2=Fear, 3=Happy, 4=Neutral, 5=Sad, 6=Surprise, 7=Contempt；[3, 4] 为温润微笑
+    emo: [3, 4]
+    sampling_timesteps: 50
+    drive_eye: true
+    template_n_frames: 150
+    use_d_keys_video:
+      exp: 1.0
+      pitch: 0.45
+      yaw: 0.45
+      roll: 0.35
+    fade_in: 8
+    fade_out: 8
+    max_size: 1280
+    seed: 1024
+  livetalking:
+    # 复用 lipku/LiveTalking（用于24小时直播带逛与景区交互导览）
+    api_base: "http://127.0.0.1:8010"
+    session_id: 0
+  commercial_webhook:
+    # 预留可对接蝉镜/HeyGen/即梦/可灵/火山引擎等商业数字人API的通用适配器
+    endpoint: ""
+    api_key_env: "DIGITAL_HUMAN_API_KEY"
+
+video:
+  fps: 25
+  subtitle_font: "Microsoft YaHei"
+  edge_browser_path: "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+  cinematic_edit:
+    enabled: true
+    dynamic_camera: true
+    broll_enabled: true
+    broll_library: "config/broll_library.yaml"
+    pip_enabled: true
+    crossfade_sec: 0.35
+    protect_start_sec: 4.5
+    protect_end_sec: 5.0
+    min_broll_duration_sec: 3.6
+    max_broll_duration_sec: 5.5
+    audio_design:
+      enabled: true
+      bgm_mood: "auto"
+      bgm_volume: 0.24
+      sfx_enabled: true
+      sfx_volume: 0.28
+      ducking_enabled: true
+      audio_dir: "assets/audio"
+
+publish:
+  # 复用 dreammis/social-auto-upload 导出标准发布清单（视频+封面+标题+话题+发布时间）
+  social_auto_upload_dir: "D:/AIIP-quzhou/third_party/social-auto-upload"
+  default_schedule_slots:
+    douyin: "18:30"
+    xiaohongshu: "19:30"
+    shipinhao: "20:00"
+    bilibili: "18:00"
+    wechat_mp: "21:00"
+    weibo: "12:00"

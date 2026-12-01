@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Web
+node_modules/
+web/dist/
+web/dist-ssr/
+*.log
+*.local
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Large third-party models / generated artifacts / caches
+third_party/
+output/
+submission_pack/
+assets/avatar/actions/_cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

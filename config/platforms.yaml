@@ -1,0 +1,61 @@
+platforms:
+  douyin:
+    label: "抖音"
+    aspect_ratio: "9:16"
+    resolution: "1080x1920"
+    duration_sec: [25, 45]
+    hook_style: "前3秒强反差/痛点钩子 + 节奏明快 + 评论区互动提问"
+    title_max_len: 30
+    hashtag_count: 5
+    cta: "点赞收藏，评论区扣「衢州攻略」或留言你最想打卡哪一站！"
+    publish_channel: "social-auto-upload (douyin)"
+  xiaohongshu:
+    label: "小红书"
+    aspect_ratio: "3:4"
+    resolution: "1080x1440"
+    duration_sec: [30, 60]
+    hook_style: "封面大字高颜值 + 真实攻略感/闺蜜安利口吻 + 分点清单可直接抄作业"
+    title_max_len: 20
+    hashtag_count: 6
+    cta: "码住收藏不迷路，有问题评论区问小礼，看到必回！"
+    publish_channel: "social-auto-upload (xiaohongshu)"
+  shipinhao:
+    label: "微信视频号"
+    aspect_ratio: "9:16"
+    resolution: "1080x1920"
+    duration_sec: [45, 75]
+    hook_style: "温润质感文化叙事 + 家庭/长辈友好视角 + 引导转发给家人朋友"
+    title_max_len: 36
+    hashtag_count: 4
+    cta: "转发给想一起去衢州的家人朋友，周末说走就走！"
+    publish_channel: "social-auto-upload (tencent_video / channels)"
+  bilibili:
+    label: "B站"
+    aspect_ratio: "16:9"
+    resolution: "1920x1080"
+    duration_sec: [60, 120]
+    hook_style: "信息密度高 + 文化冷知识/围棋与南孔考据 + 轻松弹幕互动梗"
+    title_max_len: 40
+    hashtag_count: 5
+    cta: "一键三连支持小礼，弹幕打下你心里的浙江宝藏小城！"
+    publish_channel: "social-auto-upload (bilibili)"
+  wechat_mp:
+    label: "微信公众号"
+    aspect_ratio: "16:9"
+    resolution: "900x383"
+    duration_sec: [0, 0]
+    hook_style: "杂志感深度长图文 + 清晰行程表/避坑贴士 + 官方活动引导"
+    title_max_len: 32
+    hashtag_count: 3
+    cta: "点击文末「在看」与「分享」，收藏这份衢州有礼出行手册。"
+    publish_channel: "微信公众号草稿箱 / Markdown 一键排版"
+  weibo:
+    label: "微博"
+    aspect_ratio: "16:9"
+    resolution: "1080x1080"
+    duration_sec: [15, 30]
+    hook_style: "轻快话题词开头 + 热点借势 + 九宫格/短视频转发抽奖感"
+    title_max_len: 140
+    hashtag_count: 3
+    cta: "带话题转发聊聊你对衢州的第一印象，小礼在评论区等你！"
+    publish_channel: "微博超话 / 政务文旅官微矩阵"
