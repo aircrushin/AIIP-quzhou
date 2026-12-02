@@ -3,10 +3,12 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import type { StudioLink } from '@/lib/studio-status';
 import type { OverviewPayload } from '@/types/studio';
 
 interface StudioHeaderProps {
   overview: OverviewPayload | null;
+  studioLink: StudioLink;
   showcaseActive: boolean;
   onToggleShowcase: () => void;
   theme: 'light' | 'dark';
@@ -15,11 +17,17 @@ interface StudioHeaderProps {
 
 export function StudioHeader({
   overview,
+  studioLink,
   showcaseActive,
   onToggleShowcase,
   theme,
   onToggleTheme,
 }: StudioHeaderProps) {
+  const linkLabel =
+    studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '本机工坊未在线' : '正在检测本机工坊';
+  const linkVariant = studioLink === 'online' ? 'success' : studioLink === 'offline' ? 'warning' : 'outline';
+  const linkDot =
+    studioLink === 'online' ? 'bg-success' : studioLink === 'offline' ? 'bg-warning' : 'bg-muted-foreground';
   const persona = overview?.persona;
   const caps = overview?.capabilities;
 
@@ -56,6 +64,10 @@ export function StudioHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
+          <Badge variant={linkVariant} size="lg" className="gap-1.5 font-normal" role="status">
+            <span className={`size-1.5 rounded-full ${linkDot}`} />
+            {linkLabel}
+          </Badge>
           {caps ? (
             <div className="hidden items-center gap-1.5 xl:flex">
               <Badge variant="outline" size="lg" className="gap-1.5 font-normal">

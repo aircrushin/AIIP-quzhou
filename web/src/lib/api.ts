@@ -1,3 +1,9 @@
+import {
+  STUDIO_OFFLINE_MESSAGE,
+  StudioOfflineError,
+  offlineMessageFromPayload,
+  responseMeansOffline,
+} from '@/lib/studio-status';
 import type {
   CampaignDetail,
   GenerateRequest,
@@ -6,13 +12,51 @@ import type {
   StudioJob,
 } from '@/types/studio';
 
+const CLIENT_TIMEOUT_MS = 12_000;
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const data = (await response.json()) as T & { error?: string };
-  if (!response.ok) {
-    throw new Error(data.error || `请求失败 (${response.status})`);
+  let response: Response;
+  let raw = '';
+  try {
+    response = await fetch(url, {
+      ...init,
+      cache: 'no-store',
+      signal: init?.signal ?? AbortSignal.timeout(CLIENT_TIMEOUT_MS),
+    });
+    raw = await response.text();
+  } catch (error) {
+    if (error instanceof StudioOfflineError) throw error;
+    throw new StudioOfflineError();
   }
-  return data;
+
+  const contentType = response.headers.get('content-type') ?? '';
+  let payload: unknown = null;
+  if (raw) {
+    try {
+      payload = JSON.parse(raw) as unknown;
+    } catch {
+      payload = null;
+    }
+  }
+
+  const looksHtml = contentType.includes('text/html') || raw.trimStart().startsWith('<');
+  if (responseMeansOffline(response.status, payload, looksHtml)) {
+    throw new StudioOfflineError(offlineMessageFromPayload(payload) ?? STUDIO_OFFLINE_MESSAGE);
+  }
+  if (!response.ok) {
+    const message =
+      payload &&
+      typeof payload === 'object' &&
+      typeof (payload as { error?: unknown }).error === 'string'
+        ? (payload as { error: string }).error
+        : `请求失败 (${response.status})`;
+    throw new Error(message);
+  }
+  return payload as T;
+}
+
+export function fetchHealth(): Promise<{ status?: string }> {
+  return requestJson<{ status?: string }>('/api/health');
 }
 
 export function fetchOverview(): Promise<OverviewPayload> {

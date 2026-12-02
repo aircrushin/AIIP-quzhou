@@ -28,6 +28,8 @@
 # 默认访问 http://127.0.0.1:8765
 ```
 
+本机工坊仍然在同一个地址同时提供界面和 `/api`、`/files`。界面来自 `web/dist`（先在 `web/` 执行 `pnpm install` 与 `pnpm build`）。公网地址 `https://ip.prompt-minder.com/` 改为由 Cloudflare Worker 托管这份静态界面：电脑或隧道关闭时页面仍可打开，并显示「本机工坊未在线」；工坊在线时，Worker 把 `/api` 与 `/files` 同源转发到隧道。部署和 DNS 切换步骤见 [`workers/quyouli-studio/DEPLOY.md`](workers/quyouli-studio/DEPLOY.md)。
+
 ### 命令行一键出片与零额度重混剪
 ```powershell
 # 1. 查看内置衢州文旅选题库
