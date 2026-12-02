@@ -1,0 +1,21 @@
+{
+  "name": "quyouli-studio-edge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --var STUDIO_ORIGIN:http://127.0.0.1:8765",
+    "deploy": "pnpm --dir ../../web run build && wrangler deploy",
+    "check": "wrangler deploy --dry-run",
+    "types": "wrangler types --include-main-module false",
+    "typecheck": "wrangler types --include-main-module false && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "~5.9.3",
+    "wrangler": "^4.54.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "workerd"]
+  }
+}

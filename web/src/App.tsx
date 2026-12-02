@@ -3,17 +3,20 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 import { ControlSidebar } from '@/components/ControlSidebar';
 import { ReviewStage } from '@/components/ReviewStage';
 import { StudioHeader } from '@/components/StudioHeader';
+import { StudioOffline } from '@/components/StudioOffline';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Frame, FramePanel } from '@/components/ui/frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   fetchCampaignDetail,
+  fetchHealth,
   fetchJobStatus,
   fetchOverview,
   startGenerateJob,
   startRecomposeJob,
 } from '@/lib/api';
+import { isStudioOfflineError, type StudioLink } from '@/lib/studio-status';
 import type { CampaignDetail, OverviewPayload, StudioJob } from '@/types/studio';
 
 function resolveInitialTheme(): 'light' | 'dark' {
@@ -34,6 +37,7 @@ export default function App() {
   const [overview, setOverview] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [studioLink, setStudioLink] = useState<StudioLink>('checking');
 
   const [selectedTopic, setSelectedTopic] = useState('ancient_city_night');
   const [customBrief, setCustomBrief] = useState('');
@@ -70,10 +74,20 @@ export default function App() {
     setShowcaseActive(false);
   }, []);
 
+  const markStudioOffline = useCallback(() => {
+    stopPolling();
+    setStudioLink('offline');
+    setOverview(null);
+    setActiveCampaign(null);
+    setLoadError(null);
+  }, [stopPolling]);
+
   const loadStudio = useCallback(
     async (preferredCampaignId?: string) => {
       try {
         setLoadError(null);
+        await fetchHealth();
+        setStudioLink('online');
         const ov = await fetchOverview();
         setOverview(ov);
         if (ov.topics.length > 0 && !ov.topics.some((topic) => topic.id === selectedTopic)) {
@@ -90,12 +104,16 @@ export default function App() {
           setActiveCampaign(null);
         }
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : '加载工坊数据失败');
+        if (isStudioOfflineError(error)) {
+          markStudioOffline();
+        } else {
+          setLoadError(error instanceof Error ? error.message : '加载工坊数据失败');
+        }
       } finally {
         setLoading(false);
       }
     },
-    [loadCampaign, selectedTopic],
+    [loadCampaign, markStudioOffline, selectedTopic],
   );
 
   useEffect(() => {
@@ -122,6 +140,10 @@ export default function App() {
           pollTimerRef.current = window.setTimeout(tick, 2200);
         } catch (error) {
           stopPolling();
+          if (isStudioOfflineError(error)) {
+            markStudioOffline();
+            return;
+          }
           setActiveJob((prev) =>
             prev
               ? {
@@ -136,7 +158,7 @@ export default function App() {
       };
       void tick();
     },
-    [loadStudio, stopPolling],
+    [loadStudio, markStudioOffline, stopPolling],
   );
 
   const handleTogglePlatform = (platform: string) => {
@@ -149,6 +171,7 @@ export default function App() {
   };
 
   const handleGenerate = async () => {
+    if (studioLink !== 'online') return;
     try {
       const brief = customBrief.trim();
       const job = await startGenerateJob({
@@ -162,6 +185,10 @@ export default function App() {
       setActiveJob(job);
       pollJob(job.job_id);
     } catch (error) {
+      if (isStudioOfflineError(error)) {
+        markStudioOffline();
+        return;
+      }
       setActiveJob({
         job_id: 'error',
         kind: 'generate',
@@ -184,6 +211,10 @@ export default function App() {
       setActiveJob(job);
       pollJob(job.job_id);
     } catch (error) {
+      if (isStudioOfflineError(error)) {
+        markStudioOffline();
+        return;
+      }
       setActiveJob({
         job_id: 'error',
         kind: 'recompose',
@@ -202,6 +233,7 @@ export default function App() {
     <div className="min-h-screen bg-background text-foreground">
       <StudioHeader
         overview={overview}
+        studioLink={studioLink}
         showcaseActive={showcaseActive}
         onToggleShowcase={() => setShowcaseActive((prev) => !prev)}
         theme={theme}
@@ -252,6 +284,14 @@ export default function App() {
               </FramePanel>
             </Frame>
           </div>
+        ) : studioLink === 'offline' ? (
+          <StudioOffline
+            onRetry={() => {
+              setStudioLink('checking');
+              setLoading(true);
+              void loadStudio();
+            }}
+          />
         ) : (
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
             <ControlSidebar

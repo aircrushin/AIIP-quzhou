@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "quyouli-studio-edge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": false,
+  "upload_source_maps": true,
+  // Public hostname. Deploy only after the tunnel CNAME for this name is removed.
+  // See DEPLOY.md. Do not attach this Worker to ip-origin or to *.prompt-minder.com.
+  "routes": [
+    {
+      "pattern": "ip.prompt-minder.com",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "STUDIO_ORIGIN": "https://ip-origin.prompt-minder.com"
+  },
+  "assets": {
+    "directory": "../../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*", "/files", "/files/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}
