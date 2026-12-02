@@ -48,6 +48,14 @@ ingress:
   - service: http_status:404
 ```
 
+Ingress alone does not publish DNS. Keep the existing `ip` record, then create the proxied record for the new name:
+
+```powershell
+cloudflared tunnel route dns quyouli-studio ip-origin.prompt-minder.com
+```
+
+That CNAME should be proxied and point at `10cf6d0f-16ee-4966-bbb8-b600ffe58b67.cfargotunnel.com`. If it already exists, confirm those two facts before continuing.
+
 With the PC studio running:
 
 ```powershell

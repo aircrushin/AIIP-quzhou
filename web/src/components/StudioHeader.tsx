@@ -64,7 +64,7 @@ export function StudioHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
-          <Badge variant={linkVariant} size="lg" className="gap-1.5 font-normal">
+          <Badge variant={linkVariant} size="lg" className="gap-1.5 font-normal" role="status">
             <span className={`size-1.5 rounded-full ${linkDot}`} />
             {linkLabel}
           </Badge>

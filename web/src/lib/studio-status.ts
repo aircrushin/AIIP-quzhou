@@ -23,6 +23,11 @@ export function offlineMessageFromPayload(payload: unknown): string | null {
   return STUDIO_OFFLINE_MESSAGE;
 }
 
+export function resumableJobId(job: { job_id?: string; status?: string } | null | undefined): string | null {
+  if (!job || job.status !== 'running' || !job.job_id || job.job_id === 'error') return null;
+  return job.job_id;
+}
+
 export function responseMeansOffline(status: number, payload: unknown, looksHtml: boolean): boolean {
   if (offlineMessageFromPayload(payload)) return true;
   if (looksHtml) return true;

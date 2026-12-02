@@ -16,7 +16,7 @@ import {
   startGenerateJob,
   startRecomposeJob,
 } from '@/lib/api';
-import { isStudioOfflineError, type StudioLink } from '@/lib/studio-status';
+import { isStudioOfflineError, resumableJobId, type StudioLink } from '@/lib/studio-status';
 import type { CampaignDetail, OverviewPayload, StudioJob } from '@/types/studio';
 
 function resolveInitialTheme(): 'light' | 'dark' {
@@ -50,7 +50,10 @@ export default function App() {
   const [showcaseActive, setShowcaseActive] = useState(false);
 
   const [activeJob, setActiveJob] = useState<StudioJob | null>(null);
+  const activeJobRef = useRef<StudioJob | null>(null);
+  const resumeAfterReconnectRef = useRef(false);
   const pollTimerRef = useRef<number | null>(null);
+  activeJobRef.current = activeJob;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -160,6 +163,17 @@ export default function App() {
     },
     [loadStudio, markStudioOffline, stopPolling],
   );
+
+  useEffect(() => {
+    if (studioLink === 'offline') resumeAfterReconnectRef.current = true;
+  }, [studioLink]);
+
+  useEffect(() => {
+    if (studioLink !== 'online' || loading || !resumeAfterReconnectRef.current) return;
+    resumeAfterReconnectRef.current = false;
+    const jobId = resumableJobId(activeJobRef.current);
+    if (jobId) pollJob(jobId);
+  }, [studioLink, loading, pollJob]);
 
   const handleTogglePlatform = (platform: string) => {
     setVideoPlatforms((prev) => {
@@ -311,7 +325,15 @@ export default function App() {
               activeJob={activeJob}
               campaigns={overview?.campaigns ?? []}
               activeCampaignId={activeCampaign?.campaign_id ?? null}
-              onSelectCampaign={(cid) => void loadCampaign(cid)}
+              onSelectCampaign={(campaignId) => {
+                void loadCampaign(campaignId).catch((error: unknown) => {
+                  if (isStudioOfflineError(error)) {
+                    markStudioOffline();
+                    return;
+                  }
+                  setLoadError(error instanceof Error ? error.message : '加载工坊数据失败');
+                });
+              }}
             />
 
             <ReviewStage

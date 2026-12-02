@@ -16,18 +16,19 @@ const CLIENT_TIMEOUT_MS = 12_000;
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  let raw = '';
   try {
     response = await fetch(url, {
       ...init,
       cache: 'no-store',
       signal: init?.signal ?? AbortSignal.timeout(CLIENT_TIMEOUT_MS),
     });
+    raw = await response.text();
   } catch (error) {
     if (error instanceof StudioOfflineError) throw error;
     throw new StudioOfflineError();
   }
 
-  const raw = await response.text();
   const contentType = response.headers.get('content-type') ?? '';
   let payload: unknown = null;
   if (raw) {
