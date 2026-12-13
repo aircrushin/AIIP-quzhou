@@ -22,8 +22,10 @@ from quzhou_ip.config_loader import (
     load_broll_library,
     load_persona,
     load_runtime,
+    macos_avatar_provider,
 )
 from quzhou_ip.engines.action_choreographer import resolve_action_clips
+from quzhou_ip.copy_catalog import catalog
 from quzhou_ip.studio_ai import StudioAI, ServiceError
 from quzhou_ip.storyboard import BoardRequest, library, read_board, update_board
 from pydantic import ValidationError
@@ -40,6 +42,8 @@ class StudioJobManager:
     def start_generate(self, payload: dict[str, Any]) -> dict[str, Any]:
         ai = None
         if 'ai' in payload:
+            if sys.platform == 'darwin' and not payload.get('avatar_provider'):
+                payload['avatar_provider'] = macos_avatar_provider(load_runtime(root=self.root)['avatar'])
             ai = StudioAI.parse_job(payload.pop('ai'), payload.get('avatar_provider'), bool(payload.get('skip_video')))
         job_id = uuid.uuid4().hex[:10]
         queued = self._gpu_lock.locked()
@@ -286,6 +290,7 @@ def build_overview_payload(root: Path = PROJECT_ROOT) -> dict[str, Any]:
         },
         "capabilities": {
             "macos": sys.platform == "darwin",
+            "macos_provider": macos_avatar_provider(runtime["avatar"]) if sys.platform == "darwin" else None,
             "musetalk_ready": mt_dir.exists(),
             "ditto_ready": ditto_dir.exists() and ditto_weights.exists(),
             "action_count": len(actions),
@@ -445,6 +450,9 @@ def create_studio_server(
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
                 self.wfile.write(html)
+                return
+            if path == '/api/copy-providers':
+                self._send_json(catalog.get(refresh=urllib.parse.parse_qs(parsed.query).get('refresh') == ['1']))
                 return
             if path == "/api/overview":
                 self._send_json(build_overview_payload(root=root))

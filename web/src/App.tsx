@@ -6,7 +6,7 @@ import { AssetLibrary, Storyboard } from '@/components/Storyboard';
 import { ReviewStage } from '@/components/ReviewStage';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { ApiSettings } from '@/components/ApiSettings';
-import { StudioSidebar, WorkspaceBar, currentView } from '@/components/StudioHeader';
+import { AssetTabs, StudioSidebar, WorkspaceBar, currentView, isAssetView } from '@/components/StudioHeader';
 import { StudioOffline } from '@/components/StudioOffline';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,7 @@ export default function App() {
   const [videoPlatforms, setVideoPlatforms] = useState<string[]>(['douyin']);
   const [avatarProvider, setAvatarProvider] = useState('minimax');
   const [settings, setSettings] = useState(initialSettings);
+  const initializedEngine = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [voiceId, setVoiceId] = useState('warm_bestie');
 
@@ -106,6 +107,12 @@ export default function App() {
         await fetchHealth();
         setStudioLink('online');
         const ov = await fetchOverview();
+        if (!initializedEngine.current) {
+          initializedEngine.current = true;
+          if (ov.capabilities.macos) {
+            setSettings(prev => ({ ...prev, macLocal: true, macEngine: ov.capabilities.macos_provider ?? 'wav2lip' }));
+          }
+        }
         setOverview(ov);
         if (ov.topics.length > 0 && !ov.topics.some((topic) => topic.id === selectedTopic)) {
           setSelectedTopic(ov.topics[0].id);
@@ -213,10 +220,10 @@ export default function App() {
         topic_id: brief ? null : selectedTopic,
         custom_brief: brief || null,
         video_platforms: videoPlatforms.length > 0 ? videoPlatforms : ['douyin'],
-        avatar_provider: settings.macLocal ? 'local_preview' : avatarProvider,
+        avatar_provider: settings.macLocal ? settings.macEngine : avatarProvider,
         skip_video: settings.skip,
         ai: jobSettings(settings, avatarProvider),
-        voice_id: settings.macLocal ? 'Tingting' : voiceId,
+        voice_id: settings.speech === 'edge_tts' ? settings.edgeVoice : settings.macLocal ? 'Tingting' : voiceId,
         cinematic_edit: true,
       }, settings.token.trim());
       setActiveJob(job);
@@ -298,7 +305,6 @@ export default function App() {
     }
   };
 
-  const assetView = view === 'library' || view === 'voices' || view === 'actions' || view === 'scenes';
   return (
     <SidebarProvider className="bg-muted/40 text-foreground" style={{ '--sidebar-width': '14.5rem', '--sidebar-width-icon': '4rem' } as React.CSSProperties}>
       <StudioSidebar view={view} overview={overview} />
@@ -329,15 +335,22 @@ export default function App() {
             {view === 'history' && <CampaignHistory campaigns={overview.campaigns}
               activeCampaignId={activeCampaign?.campaign_id ?? null} onSelectCampaign={openCampaign} />}
             {view === 'settings' && <ApiSettings settings={settings} onChange={setSettings} engine={avatarProvider} />}
-            {assetView && overview.library && <AssetLibrary view={view} assets={overview.library}
-              persona={overview.persona} voice={voiceId} onVoice={setVoiceId} />}
+            {isAssetView(view) && (
+              <AssetTabs view={view}>
+                {overview.library ? <AssetLibrary view={view} assets={overview.library}
+                  persona={overview.persona} voice={voiceId} onVoice={setVoiceId} /> : (
+                  <p className="py-12 text-center text-sm">当前工坊暂无对应素材。
+                    <a className="ml-2 underline" href="#create">去策划出片</a></p>
+                )}
+              </AssetTabs>
+            )}
             {overview.library && activeCampaign && (
               <Activity mode={view === 'board' ? 'visible' : 'hidden'}>
                 <Storyboard assets={overview.library} campaign={activeCampaign} platform={activePlatform}
                   onPlatform={setActivePlatform} run={handleBoard} busy={isJobRunning} />
               </Activity>
             )}
-            {((view === 'board' && (!overview.library || !activeCampaign)) || (assetView && !overview.library)
+            {((view === 'board' && (!overview.library || !activeCampaign))
               || (view === 'showcase' && !overview.capabilities.showcase_url)) && (
               <p className="py-12 text-center text-sm">{view === 'board' && !activeCampaign ? '请先生成一个批次，再编辑分镜。' : '当前工坊暂无对应素材。'}
                 <a className="ml-2 underline" href="#create">去策划出片</a></p>

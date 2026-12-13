@@ -56,6 +56,20 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+export interface CopyProvider {
+  id: string;
+  name: string;
+  api: string;
+  pinned: boolean;
+  models: { id: string; name: string; date: string }[];
+}
+
+export function fetchCopyProviders(refresh = false) {
+  return requestJson<{ providers: CopyProvider[]; stale: boolean }>(
+    `/api/copy-providers${refresh ? '?refresh=1' : ''}`,
+  );
+}
+
 export function fetchHealth(): Promise<{ status?: string }> {
   return requestJson<{ status?: string }>('/api/health');
 }

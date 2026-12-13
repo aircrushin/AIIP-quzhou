@@ -1,4 +1,6 @@
-import { Aperture, AudioLines, Clapperboard, Film, FolderClock, GalleryHorizontalEnd, Images, Moon, PersonStanding, Settings2, Sun, UserRound, X } from 'lucide-react';
+import { Aperture, Clapperboard, Film, FolderClock, GalleryHorizontalEnd, Library, Moon, Settings2, Sun, X } from 'lucide-react';
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
+import type { ReactNode } from 'react';
 import { Sidebar, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import type { StudioLink } from '@/lib/studio-status';
@@ -10,18 +12,40 @@ const pages = {
   review: { label: '作品审阅', icon: GalleryHorizontalEnd },
   history: { label: '历史批次', icon: FolderClock },
   showcase: { label: '路演样片', icon: Film },
-  library: { label: '小礼档案', icon: UserRound },
-  voices: { label: '声音试听', icon: AudioLines },
-  actions: { label: '动作素材', icon: PersonStanding },
-  scenes: { label: '衢州实景', icon: Images },
+  library: { label: '资产管理', icon: Library },
   settings: { label: 'API 设置', icon: Settings2 },
 };
-export type StudioView = keyof typeof pages;
-export type AssetView = 'library' | 'voices' | 'actions' | 'scenes';
+const assetTabs = {
+  library: '小礼档案',
+  voices: '声音试听',
+  actions: '动作库',
+  scenes: '衢州实景',
+};
+export type AssetView = keyof typeof assetTabs;
+export type StudioView = keyof typeof pages | AssetView;
+
+export function isAssetView(view: string): view is AssetView {
+  return Object.prototype.hasOwnProperty.call(assetTabs, view);
+}
 
 export function currentView(): StudioView {
   const key = window.location.hash.slice(1);
-  return Object.prototype.hasOwnProperty.call(pages, key) ? key as StudioView : 'create';
+  return isAssetView(key) || Object.prototype.hasOwnProperty.call(pages, key) ? key as StudioView : 'create';
+}
+
+export function AssetTabs({ view, children }: { view: AssetView; children: ReactNode }) {
+  return (
+    <Tabs value={view} onValueChange={value => { window.location.hash = value; }} className="gap-5">
+      <div className="overflow-x-auto border-b">
+        <TabsList aria-label="资产分类" variant="underline" className="w-max min-w-full sm:min-w-0">
+          {Object.entries(assetTabs).map(([id, label]) => (
+            <TabsTab key={id} value={id} className="px-2 text-sm sm:px-4">{label}</TabsTab>
+          ))}
+        </TabsList>
+      </div>
+      <TabsPanel key={view} value={view}>{children}</TabsPanel>
+    </Tabs>
+  );
 }
 
 interface Props {
@@ -37,10 +61,11 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
   const compact = !isMobile && !open;
   const persona = overview?.persona;
   const close = () => setOpenMobile(false);
-  const navItem = (id: StudioView) => {
+  const page = isAssetView(view) ? 'library' : view;
+  const navItem = (id: keyof typeof pages) => {
     const { label, icon: Icon } = pages[id];
     return (
-      <a key={id} href={`#${id}`} onClick={close} aria-current={view === id ? 'page' : undefined}
+      <a key={id} href={`#${id}`} onClick={close} aria-current={page === id ? 'page' : undefined}
         title={label} aria-label={label} className={`flex h-10 shrink-0 items-center gap-3 rounded-lg text-sm transition-colors hover:bg-sidebar-accent focus-visible:outline-2 aria-[current=page]:bg-sidebar-primary aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-primary-foreground ${compact ? 'justify-center' : 'px-3'}`}>
         <Icon className="size-[18px] shrink-0" strokeWidth={1.7} />
         {!compact && <><span>{label}</span>{id === 'history' && <span className="ml-auto text-xs tabular-nums opacity-75">{overview?.campaigns.length}</span>}</>}
@@ -63,11 +88,7 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
           {navItem('review')}
           {navItem('history')}
           {overview?.capabilities.showcase_url && navItem('showcase')}
-          {overview?.library && <>
-            <div className="mx-3 my-3 border-t border-sidebar-border" />
-            {!compact && <p className="px-3 pb-2 text-xs tracking-wider opacity-65">小礼资产库</p>}
-            {navItem('library')}{navItem('voices')}{navItem('actions')}{navItem('scenes')}
-          </>}
+          {navItem('library')}
         </nav>
         <div className={`shrink-0 border-t border-sidebar-border py-3 ${compact ? 'px-2' : 'px-3'}`}>{navItem('settings')}</div>
       </div>
@@ -81,7 +102,7 @@ export function WorkspaceBar({ studioLink, theme, onToggleTheme, view }: Omit<Pr
   return (
     <header className="sticky top-0 z-20 flex h-15 items-center gap-3 border-b bg-background px-4 sm:px-6">
       <SidebarTrigger aria-label={isMobile || !open ? '展开导航' : '收起导航'} title="切换导航 (⌘/Ctrl+B)" />
-      <h1 className="border-s ps-3 text-base font-semibold">{pages[view].label}</h1>
+      <h1 className="border-s ps-3 text-base font-semibold">{pages[isAssetView(view) ? 'library' : view].label}</h1>
       <span role="status" className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
         <span className={`size-2 rounded-full ${studioLink === 'online' ? 'bg-success' : 'bg-muted-foreground'}`} />
         {studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '工坊离线' : '正在连接'}

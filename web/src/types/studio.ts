@@ -7,6 +7,7 @@ export interface PersonaInfo {
 
 export interface CapabilitiesInfo {
   macos?: boolean;
+  macos_provider?: 'wav2lip' | 'local_preview';
   musetalk_ready: boolean;
   action_count: number;
   action_ids: string[];

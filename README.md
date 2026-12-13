@@ -26,12 +26,15 @@
 
 在项目根目录双击 `启动衢有礼.command`。它在需要时创建虚拟环境、安装项目依赖、构建网页，然后打开 http://127.0.0.1:8765 。保留终端窗口，按 Control+C 停止。首次安装需要联网，需预装 Google Chrome（放在「应用程序」）、FFmpeg、uv 或 Python 3.10+、Node.js 22.12+ 和 pnpm。
 
-- **无需 API Key**：在「策划出片」勾选「Mac 本地预览（无需密钥）」，选题后点击「生成本地预览视频」。使用内置模板、系统中文语音 Tingting、动作库和实景混剪，不是逐字口型同步。无 libass 时 MP4 内含可选字幕轨，可在 QuickTime 的字幕菜单打开。
-- **云端模式**：取消勾选后可配置 OpenRouter、MiniMax、可灵或 Seedance。按服务商计费。切换至本地预览时不会发送云端密钥。
+- **Mac 默认本地生成**：在「策划出片」直接点「生成本地口型视频」。使用内置模板、系统中文语音 Tingting 和 Wav2Lip GAN 调优版（原版梅尔频谱，25 fps 下口型晚 2 帧 / 80 ms），无需 API Key。可在「本机视频引擎」改选「快速预览（不同步口型）」，或取消本地生成以使用云端。无 libass 时可在 QuickTime 的字幕菜单打开可选字幕轨。
+- **本机口型环境**：需要 Swift 编译器、macOS Vision 与已安装 `onnxruntime`、`opencv-python`、`numpy`、`scipy`、`librosa`、`soundfile` 的 Python。默认使用创建工坊虚拟环境的基础 Python，可在 `config/runtime.yaml` 的 `avatar.wav2lip.python_exe` 指定解释器。新机器需先运行 `python3 -IB quyouli-film/lipsync-test/weights.py wav2lip_gan_96` 下载并校验模型，生成时不自动下载。仅供内部评估，公开使用前请核实 [Wav2Lip 授权](https://github.com/Rudrabha/Wav2Lip#license-and-citation) 和配音授权。
+- **云端模式**：在「API 设置 → 文案服务」搜索服务商，核对接收地址后填写该平台的 API Key，选择或手填支持 JSON 输出的对话模型 ID。可直连 OpenAI、Anthropic、Gemini、DeepSeek、通义千问、Kimi、智谱等，也可使用 OpenRouter。切换服务商会清空文案密钥与模型。配音和视频单独配置，按服务商计费。
+- **模型目录**：工坊从 [models.dev](https://models.dev/api.json) 获取公开元数据，不向目录发送密钥或文案。按需每小时更新，也可手动刷新（30 秒内合并请求）。不可用时保留进程内缓存，首次加载失败则使用 [服务商配置](config/copy_providers.yaml)。目录条目不保证当前账号可用。配置文件可补充 HTTPS 接口地址，默认使用 OpenAI Chat Completions；Anthropic Messages 使用 `protocol: anthropic`。修改配置后重启工坊，勿在文件中填写密钥。
 - **命令行**：在 Mac 上运行以下命令生成单条抖音样片，成片在 `output/<批次>/media/douyin/douyin_final.mp4`。
 
 ```bash
-.venv/bin/quzhou-ip generate --topic ancient_city_night --platforms douyin --video-platforms douyin --tts macos_say --avatar local_preview
+.venv/bin/quzhou-ip generate --topic ancient_city_night --platforms douyin --video-platforms douyin
+# 仅需快速预览时，在上面的命令末尾加 --avatar local_preview
 ```
 
 ### 启动本地 Web 交互式运营工坊（答辩 / 路演 / 日常推荐）

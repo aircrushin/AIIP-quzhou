@@ -156,7 +156,7 @@ export function CreateWorkspace({
         {macos && (
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <Checkbox checked={settings.macLocal} onCheckedChange={macLocal => onSettings({ ...settings, macLocal })} />
-            Mac 本地预览（无需密钥）
+            Mac 本地生成（无需密钥）
           </label>
         )}
         <label className="flex items-center gap-2 text-xs font-medium">
@@ -164,6 +164,19 @@ export function CreateWorkspace({
           仅生成文案和封面
         </label>
         {!settings.skip && <>
+        {macos && settings.macLocal && (
+          <div className="space-y-1.5">
+            <Label htmlFor="mac-engine" className="text-xs font-medium">本机视频引擎</Label>
+            <select id="mac-engine" className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              value={settings.macEngine} onChange={e => onSettings({ ...settings, macEngine: e.target.value })}>
+              <option value="wav2lip">Wav2Lip GAN 调优版</option>
+              <option value="local_preview">快速预览（不同步口型）</option>
+            </select>
+            {settings.macEngine === 'wav2lip' && (
+              <p className="text-xs leading-5 text-muted-foreground">本机同步口型，仅供内部评估。公开使用前请确认授权。</p>
+            )}
+          </div>
+        )}
         <div className="space-y-2.5">
           <Label className="text-xs font-medium text-foreground">合成视频目标平台</Label>
           <div className="grid grid-cols-2 gap-2">
@@ -194,6 +207,29 @@ export function CreateWorkspace({
           </div>
         </div>
 
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={settings.speech === 'edge_tts'} onCheckedChange={enabled =>
+            onSettings({ ...settings, speech: enabled ? 'edge_tts' : 'default' })} />
+          微软 Edge TTS（免密钥）
+        </label>
+        {settings.speech === 'edge_tts' && <div className="space-y-3 text-xs">
+          <p className="text-muted-foreground">在线配音，旁白文本将发送给微软。</p>
+          <label className="grid gap-1.5">微软音色
+            <select className="h-8 rounded-md border bg-background px-2" value={settings.edgeVoice}
+              onChange={e => onSettings({ ...settings, edgeVoice: e.target.value })}>
+              <option value="zh-CN-XiaoxiaoNeural">晓晓 · 女声</option>
+              <option value="zh-CN-XiaoyiNeural">晓伊 · 女声</option>
+              <option value="zh-CN-YunxiNeural">云希 · 男声</option>
+              <option value="zh-CN-YunyangNeural">云扬 · 男声</option>
+            </select>
+          </label>
+          {([['edgeRate', '语速', 50, '%'], ['edgePitch', '音调', 20, 'Hz']] as const).map(([key, title, max, unit]) => (
+            <label key={key} className="grid gap-1">{title} {Number(settings[key]) > 0 ? '+' : ''}{settings[key]}{unit}
+              <input type="range" className="w-full accent-primary" min={-max} max={max} value={settings[key]}
+                onChange={e => onSettings({ ...settings, [key]: e.target.value })} />
+            </label>
+          ))}
+        </div>}
         {!settings.macLocal && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-foreground">视频服务</Label>
@@ -217,7 +253,7 @@ export function CreateWorkspace({
             </Select>
           </div>
 
-          <div className="space-y-1.5">
+          {settings.speech !== 'edge_tts' && <div className="space-y-1.5">
             <Label className="text-xs font-medium text-foreground">配音音色</Label>
             <Select
               items={VOICE_PRESETS}
@@ -237,7 +273,7 @@ export function CreateWorkspace({
                 ))}
               </SelectPopup>
             </Select>
-          </div>
+          </div>}
         </div>}
 
         </>}
@@ -254,7 +290,8 @@ export function CreateWorkspace({
           onClick={onGenerate}
         >
           <Sparkles className="size-4" />
-          {settings.skip ? '生成文案和封面' : settings.macLocal ? '生成本地预览视频' : '一键生成全平台内容与视频'}
+          {settings.skip ? '生成文案和封面' : !settings.macLocal ? '一键生成全平台内容与视频'
+            : settings.macEngine === 'wav2lip' ? '生成本地口型视频' : '生成本地预览视频'}
         </Button>
       </section>
     </div>
