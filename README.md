@@ -22,6 +22,18 @@
 
 ## 3. 快速开始
 
+### macOS 快速启动
+
+在项目根目录双击 `启动衢有礼.command`。它在需要时创建虚拟环境、安装项目依赖、构建网页，然后打开 http://127.0.0.1:8765 。保留终端窗口，按 Control+C 停止。首次安装需要联网，需预装 Google Chrome（放在「应用程序」）、FFmpeg、uv 或 Python 3.10+、Node.js 22.12+ 和 pnpm。
+
+- **无需 API Key**：在「策划出片」勾选「Mac 本地预览（无需密钥）」，选题后点击「生成本地预览视频」。使用内置模板、系统中文语音 Tingting、动作库和实景混剪，不是逐字口型同步。无 libass 时 MP4 内含可选字幕轨，可在 QuickTime 的字幕菜单打开。
+- **云端模式**：取消勾选后可配置 OpenRouter、MiniMax、可灵或 Seedance。按服务商计费。切换至本地预览时不会发送云端密钥。
+- **命令行**：在 Mac 上运行以下命令生成单条抖音样片，成片在 `output/<批次>/media/douyin/douyin_final.mp4`。
+
+```bash
+.venv/bin/quzhou-ip generate --topic ancient_city_night --platforms douyin --video-platforms douyin --tts macos_say --avatar local_preview
+```
+
 ### 启动本地 Web 交互式运营工坊（答辩 / 路演 / 日常推荐）
 ```powershell
 .venv\Scripts\quzhou-ip.exe studio --open

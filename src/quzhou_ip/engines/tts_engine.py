@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import httpx
 
 from quzhou_ip.config_loader import PROJECT_ROOT
 from quzhou_ip.models import VoiceSynthesisResult
+from quzhou_ip.studio_ai import ServiceError
 
 
 def _resolve_audio_path(raw_path: str | Path) -> Path:
@@ -184,7 +186,11 @@ def _minimax_speech_synthesize(
     mp3_path: Path,
     voice_override: str | None = None,
 ) -> list[dict[str, Any]]:
-    api_key, api_host = _resolve_minimax_credentials()
+    if cfg.get('studio_ai') is not None:
+        ai = cfg['studio_ai']
+        api_key, api_host = ai.minimax_key.get_secret_value(), ai.minimax_host
+    else:
+        api_key, api_host = _resolve_minimax_credentials()
     voice_id = resolve_minimax_voice_id(cfg, voice_override=voice_override)
     payload = {
         "model": cfg.get("model", "speech-2.8-hd"),
@@ -208,16 +214,19 @@ def _minimax_speech_synthesize(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    resp = httpx.post(f"{api_host}/v1/t2a_v2", headers=headers, json=payload, timeout=90.0)
-    resp.raise_for_status()
-    body = resp.json()
+    try:
+        resp = httpx.post(f"{api_host}/v1/t2a_v2", headers=headers, json=payload, timeout=90.0)
+        resp.raise_for_status()
+        body = resp.json()
+    except (httpx.HTTPError, ValueError):
+        raise ServiceError('MiniMax 配音请求失败，请检查网络、区域和密钥。') from None
     base_resp = body.get("base_resp") or {}
     if base_resp.get("status_code", 0) != 0:
-        raise RuntimeError(f"MiniMax Speech 合成失败: {base_resp}")
+        raise ServiceError("MiniMax 配音失败，请检查余额、模型和音色权限。")
     data = body.get("data") or {}
     audio_hex = data.get("audio")
     if not audio_hex:
-        raise RuntimeError(f"MiniMax Speech 未返回音频数据: {body}")
+        raise ServiceError("MiniMax Speech 未返回音频数据。")
     mp3_path.write_bytes(bytes.fromhex(audio_hex))
 
     segments: list[dict[str, Any]] = []
@@ -295,6 +304,25 @@ def synthesize_voice(
     mp3_path = output_dir / f"{stem}.mp3"
     wav_path = output_dir / f"{stem}.wav"
     srt_path = output_dir / f"{stem}.srt"
+
+    if provider == 'macos_say':
+        if sys.platform != 'darwin':
+            raise ServiceError('系统中文配音需要在 Mac 上运行工坊。')
+        aiff = output_dir / f'{stem}.aiff'
+        try:
+            subprocess.run(['/usr/bin/say', '-v', 'Tingting', '-o', str(aiff)],
+                           input=text, text=True, capture_output=True, check=True, timeout=120)
+            _convert_to_wav_16k(aiff, wav_path)
+            duration = _ffprobe_duration(wav_path)
+            if duration <= 0:
+                raise ValueError
+        except (OSError, subprocess.SubprocessError, ValueError):
+            raise ServiceError('Mac 配音失败，请检查系统中文语音 Tingting 和 FFmpeg。') from None
+        finally:
+            aiff.unlink(missing_ok=True)
+        srt_path.write_text(build_proportional_srt(text, duration), encoding='utf-8')
+        return VoiceSynthesisResult(provider=provider, audio_path=wav_path, wav_path=wav_path,
+                                    subtitle_srt_path=srt_path, duration_sec=duration)
 
     if provider == "minimax_speech":
         mm_cfg = tts_config.get("minimax_speech", {})

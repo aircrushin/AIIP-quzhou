@@ -1,23 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { initialSettings, jobSettings } from '@/lib/ai-settings';
+import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { ControlSidebar } from '@/components/ControlSidebar';
+import { CampaignHistory, CreateWorkspace, JobStatus } from '@/components/ControlSidebar';
+import { AssetLibrary, Storyboard } from '@/components/Storyboard';
 import { ReviewStage } from '@/components/ReviewStage';
-import { StudioHeader } from '@/components/StudioHeader';
+import { SidebarProvider } from '@/components/ui/sidebar';
+import { ApiSettings } from '@/components/ApiSettings';
+import { StudioSidebar, WorkspaceBar, currentView } from '@/components/StudioHeader';
 import { StudioOffline } from '@/components/StudioOffline';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Frame, FramePanel } from '@/components/ui/frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   fetchCampaignDetail,
   fetchHealth,
   fetchJobStatus,
   fetchOverview,
+  startBoardJob,
   startGenerateJob,
   startRecomposeJob,
 } from '@/lib/api';
 import { isStudioOfflineError, resumableJobId, type StudioLink } from '@/lib/studio-status';
-import type { CampaignDetail, OverviewPayload, StudioJob } from '@/types/studio';
+import type { BoardCommand, CampaignDetail, OverviewPayload, StudioJob } from '@/types/studio';
 
 function resolveInitialTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'light';
@@ -40,14 +44,25 @@ export default function App() {
   const [studioLink, setStudioLink] = useState<StudioLink>('checking');
 
   const [selectedTopic, setSelectedTopic] = useState('ancient_city_night');
+  const [isCustom, setIsCustom] = useState(false);
   const [customBrief, setCustomBrief] = useState('');
   const [videoPlatforms, setVideoPlatforms] = useState<string[]>(['douyin']);
-  const [avatarProvider, setAvatarProvider] = useState('musetalk');
+  const [avatarProvider, setAvatarProvider] = useState('minimax');
+  const [settings, setSettings] = useState(initialSettings);
+  const [submitting, setSubmitting] = useState(false);
   const [voiceId, setVoiceId] = useState('warm_bestie');
 
   const [activeCampaign, setActiveCampaign] = useState<CampaignDetail | null>(null);
   const [activePlatform, setActivePlatform] = useState('douyin');
-  const [showcaseActive, setShowcaseActive] = useState(false);
+  const [view, setView] = useState(currentView);
+  useEffect(() => {
+    const sync = () => {
+      setView(currentView());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
 
   const [activeJob, setActiveJob] = useState<StudioJob | null>(null);
   const activeJobRef = useRef<StudioJob | null>(null);
@@ -74,7 +89,6 @@ export default function App() {
     const detail = await fetchCampaignDetail(campaignId);
     setActiveCampaign(detail);
     setActivePlatform((prev) => pickDefaultPlatform(detail, preferredPlatform || prev));
-    setShowcaseActive(false);
   }, []);
 
   const markStudioOffline = useCallback(() => {
@@ -133,7 +147,12 @@ export default function App() {
           setActiveJob(job);
           if (job.status === 'completed') {
             stopPolling();
-            await loadStudio(job.result?.campaign_id);
+            if (job.kind === 'board' && job.result?.campaign_id) {
+              await loadCampaign(job.result.campaign_id, job.result.platform);
+            } else {
+              await loadStudio(job.result?.campaign_id);
+              if (currentView() === 'create') window.location.hash = 'review';
+            }
             return;
           }
           if (job.status === 'failed') {
@@ -161,7 +180,7 @@ export default function App() {
       };
       void tick();
     },
-    [loadStudio, markStudioOffline, stopPolling],
+    [loadCampaign, loadStudio, markStudioOffline, stopPolling],
   );
 
   useEffect(() => {
@@ -185,17 +204,21 @@ export default function App() {
   };
 
   const handleGenerate = async () => {
+    const brief = isCustom ? customBrief.trim() : "";
+    if (isCustom && !brief) return;
     if (studioLink !== 'online') return;
     try {
-      const brief = customBrief.trim();
+      setSubmitting(true);
       const job = await startGenerateJob({
         topic_id: brief ? null : selectedTopic,
         custom_brief: brief || null,
         video_platforms: videoPlatforms.length > 0 ? videoPlatforms : ['douyin'],
-        avatar_provider: avatarProvider,
-        voice_id: voiceId,
+        avatar_provider: settings.macLocal ? 'local_preview' : avatarProvider,
+        skip_video: settings.skip,
+        ai: jobSettings(settings, avatarProvider),
+        voice_id: settings.macLocal ? 'Tingting' : voiceId,
         cinematic_edit: true,
-      });
+      }, settings.token.trim());
       setActiveJob(job);
       pollJob(job.job_id);
     } catch (error) {
@@ -212,6 +235,8 @@ export default function App() {
         result: null,
         error: error instanceof Error ? error.message : '未知错误',
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -221,7 +246,7 @@ export default function App() {
       const job = await startRecomposeJob({
         campaign_id: activeCampaign.campaign_id,
         redrive_avatar: redriveAvatar,
-      });
+      }, settings.token.trim());
       setActiveJob(job);
       pollJob(job.job_id);
     } catch (error) {
@@ -241,114 +266,91 @@ export default function App() {
     }
   };
 
-  const isJobRunning = activeJob?.status === 'running';
+  const handleBoard = async (command: BoardCommand) => {
+    if (!activeCampaign) return;
+    setSubmitting(true);
+    try {
+      const { minimax_key, speech_model, region } = settings;
+      const job = await startBoardJob({
+        ...command, campaign_id: activeCampaign.campaign_id, platform: activePlatform,
+        ai: command.operation === 'speech' ? { minimax_key, speech_model, region } : undefined,
+      }, settings.token.trim());
+      setActiveJob(job);
+      pollJob(job.job_id);
+    } catch (error) {
+      if (isStudioOfflineError(error)) return markStudioOffline();
+      setActiveJob({ job_id: 'error', kind: 'board', status: 'failed', created_at: Date.now() / 1000,
+        note: '分镜任务启动失败', result: null, error: error instanceof Error ? error.message : '未知错误' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
+  const isJobRunning = submitting || activeJob?.status === 'running';
+
+  const openCampaign = async (id: string) => {
+    try {
+      await loadCampaign(id);
+      window.location.hash = 'review';
+    } catch (error) {
+      if (isStudioOfflineError(error)) return markStudioOffline();
+      setLoadError(error instanceof Error ? error.message : '加载工坊数据失败');
+    }
+  };
+
+  const assetView = view === 'library' || view === 'voices' || view === 'actions' || view === 'scenes';
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <StudioHeader
-        overview={overview}
-        studioLink={studioLink}
-        showcaseActive={showcaseActive}
-        onToggleShowcase={() => setShowcaseActive((prev) => !prev)}
-        theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-      />
-
-      <main className="mx-auto max-w-[1560px] px-5 py-6 sm:px-8 sm:py-8">
-        {loadError ? (
-          <Alert variant="error" className="mb-6">
+    <SidebarProvider className="bg-muted/40 text-foreground" style={{ '--sidebar-width': '14.5rem', '--sidebar-width-icon': '4rem' } as React.CSSProperties}>
+      <StudioSidebar view={view} overview={overview} />
+      <div className="min-w-0 flex-1">
+        <WorkspaceBar view={view} studioLink={studioLink} theme={theme}
+          onToggleTheme={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')} />
+        <main className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6 xl:p-8">
+          {loadError && <Alert variant="error">
             <AlertCircle className="size-4" />
-            <AlertTitle>无法连接到内容工坊后端</AlertTitle>
+            <AlertTitle>工坊数据加载失败</AlertTitle>
             <AlertDescription>{loadError}</AlertDescription>
-            <AlertAction>
-              <Button variant="outline" size="xs" onClick={() => void loadStudio()}>
-                <RefreshCw className="size-3" />
-                重试
-              </Button>
-            </AlertAction>
-          </Alert>
-        ) : null}
-
-        {loading ? (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-            <Frame>
-              <FramePanel className="space-y-4">
-                <Skeleton className="h-8 w-full" />
-                <div className="grid grid-cols-2 gap-2">
-                  <Skeleton className="h-16 w-full rounded-xl" />
-                  <Skeleton className="h-16 w-full rounded-xl" />
-                  <Skeleton className="h-16 w-full rounded-xl" />
-                  <Skeleton className="h-16 w-full rounded-xl" />
-                </div>
-                <Skeleton className="h-20 w-full rounded-lg" />
-                <Skeleton className="h-10 w-full rounded-lg" />
-              </FramePanel>
-            </Frame>
-            <Frame>
-              <FramePanel className="space-y-5">
-                <Skeleton className="h-8 w-1/3" />
-                <Skeleton className="h-9 w-2/3" />
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-[380px_1fr]">
-                  <Skeleton className="h-[440px] w-full rounded-xl" />
-                  <div className="space-y-4">
-                    <Skeleton className="h-[260px] w-full rounded-xl" />
-                    <Skeleton className="h-[160px] w-full rounded-xl" />
-                  </div>
-                </div>
-              </FramePanel>
-            </Frame>
-          </div>
-        ) : studioLink === 'offline' ? (
-          <StudioOffline
-            onRetry={() => {
-              setStudioLink('checking');
-              setLoading(true);
-              void loadStudio();
-            }}
-          />
-        ) : (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-            <ControlSidebar
-              topics={overview?.topics ?? []}
-              selectedTopic={selectedTopic}
-              onSelectTopic={setSelectedTopic}
-              customBrief={customBrief}
-              onChangeBrief={setCustomBrief}
-              videoPlatforms={videoPlatforms}
-              onTogglePlatform={handleTogglePlatform}
-              avatarProvider={avatarProvider}
-              onChangeAvatarProvider={setAvatarProvider}
-              voiceId={voiceId}
-              onChangeVoiceId={setVoiceId}
-              onGenerate={handleGenerate}
-              isJobRunning={isJobRunning}
-              activeJob={activeJob}
-              campaigns={overview?.campaigns ?? []}
-              activeCampaignId={activeCampaign?.campaign_id ?? null}
-              onSelectCampaign={(campaignId) => {
-                void loadCampaign(campaignId).catch((error: unknown) => {
-                  if (isStudioOfflineError(error)) {
-                    markStudioOffline();
-                    return;
-                  }
-                  setLoadError(error instanceof Error ? error.message : '加载工坊数据失败');
-                });
-              }}
-            />
-
-            <ReviewStage
-              campaign={activeCampaign}
-              activePlatform={activePlatform}
-              onSelectPlatform={setActivePlatform}
-              showcaseActive={showcaseActive}
-              showcaseUrl={overview?.capabilities.showcase_url ?? ''}
-              onExitShowcase={() => setShowcaseActive(false)}
-              onRecompose={handleRecompose}
-              isJobRunning={isJobRunning}
-            />
-          </div>
-        )}
-      </main>
-    </div>
+            <AlertAction><Button variant="outline" size="xs" onClick={() => void loadStudio()}><RefreshCw />重试</Button></AlertAction>
+          </Alert>}
+          {loading ? <Skeleton className="h-96 w-full rounded-xl" /> : studioLink === 'offline' ? (
+            <StudioOffline onRetry={() => { setStudioLink('checking'); setLoading(true); void loadStudio(); }} />
+          ) : overview && <>
+            {activeJob && <JobStatus activeJob={activeJob} />}
+            {view === 'create' && <CreateWorkspace
+              topics={overview.topics} selectedTopic={selectedTopic} onSelectTopic={setSelectedTopic}
+              isCustom={isCustom} onCustomChange={setIsCustom}
+              customBrief={customBrief} onChangeBrief={setCustomBrief}
+              videoPlatforms={videoPlatforms} onTogglePlatform={handleTogglePlatform}
+              macos={!!overview.capabilities.macos} settings={settings} onSettings={setSettings}
+              avatarProvider={avatarProvider} onChangeAvatarProvider={setAvatarProvider}
+              voiceId={voiceId} onChangeVoiceId={setVoiceId}
+              onGenerate={handleGenerate} isJobRunning={isJobRunning}
+            />}
+            {view === 'history' && <CampaignHistory campaigns={overview.campaigns}
+              activeCampaignId={activeCampaign?.campaign_id ?? null} onSelectCampaign={openCampaign} />}
+            {view === 'settings' && <ApiSettings settings={settings} onChange={setSettings} engine={avatarProvider} />}
+            {assetView && overview.library && <AssetLibrary view={view} assets={overview.library}
+              persona={overview.persona} voice={voiceId} onVoice={setVoiceId} />}
+            {overview.library && activeCampaign && (
+              <Activity mode={view === 'board' ? 'visible' : 'hidden'}>
+                <Storyboard assets={overview.library} campaign={activeCampaign} platform={activePlatform}
+                  onPlatform={setActivePlatform} run={handleBoard} busy={isJobRunning} />
+              </Activity>
+            )}
+            {((view === 'board' && (!overview.library || !activeCampaign)) || (assetView && !overview.library)
+              || (view === 'showcase' && !overview.capabilities.showcase_url)) && (
+              <p className="py-12 text-center text-sm">{view === 'board' && !activeCampaign ? '请先生成一个批次，再编辑分镜。' : '当前工坊暂无对应素材。'}
+                <a className="ml-2 underline" href="#create">去策划出片</a></p>
+            )}
+            {(view === 'review' || (view === 'showcase' && overview.capabilities.showcase_url)) && <ReviewStage
+              campaign={activeCampaign} activePlatform={activePlatform} onSelectPlatform={setActivePlatform}
+              showcaseActive={view === 'showcase'} showcaseUrl={overview.capabilities.showcase_url}
+              onExitShowcase={() => { window.location.hash = 'review'; }}
+              onRecompose={handleRecompose} isJobRunning={isJobRunning}
+            />}
+          </>}
+        </main>
+      </div>
+    </SidebarProvider>
   );
 }

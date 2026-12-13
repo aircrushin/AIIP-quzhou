@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         "--avatar",
         default=None,
         choices=["local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
-        help="数字人视频引擎（默认读取 config/runtime.yaml）",
+        help="数字人视频引擎（Mac 默认 local_preview，其余读取 config/runtime.yaml）",
     )
     gen.add_argument(
         "--style",
@@ -81,8 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument(
         "--tts",
         default=None,
-        choices=["minimax_speech", "edge_tts", "duix_fish", "cosyvoice"],
-        help="语音引擎（默认读取 config/runtime.yaml）",
+        choices=["macos_say", "minimax_speech", "edge_tts", "duix_fish", "cosyvoice"],
+        help="语音引擎（Mac 默认 macos_say，其余读取 config/runtime.yaml）",
     )
     gen.add_argument(
         "--voice",

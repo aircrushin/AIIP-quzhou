@@ -6,6 +6,7 @@ export interface PersonaInfo {
 }
 
 export interface CapabilitiesInfo {
+  macos?: boolean;
   musetalk_ready: boolean;
   action_count: number;
   action_ids: string[];
@@ -33,6 +34,7 @@ export interface CampaignSummary {
 
 export interface OverviewPayload {
   persona: PersonaInfo;
+  library?: Library;
   capabilities: CapabilitiesInfo;
   topics: TopicItem[];
   campaigns: CampaignSummary[];
@@ -84,6 +86,7 @@ export interface PlatformScript {
 
 export interface PlatformAsset {
   script: PlatformScript;
+  board?: Board | null;
   video_url: string;
   video_path: string;
   cover_url: string;
@@ -104,16 +107,18 @@ export interface CampaignDetail {
 
 export interface StudioJob {
   job_id: string;
-  kind: 'generate' | 'recompose';
+  kind: 'generate' | 'recompose' | 'board';
   status: 'running' | 'completed' | 'failed';
   created_at: number;
   elapsed_sec?: number;
   note: string;
-  result: { campaign_id?: string } | null;
+  result: { campaign_id?: string; platform?: string } | null;
   error: string | null;
 }
 
 export interface GenerateRequest {
+  ai: ReturnType<typeof import('@/lib/ai-settings').jobSettings>;
+  skip_video: boolean;
   topic_id: string | null;
   custom_brief: string | null;
   video_platforms: string[];
@@ -125,4 +130,22 @@ export interface GenerateRequest {
 export interface RecomposeRequest {
   campaign_id: string;
   redrive_avatar: boolean;
+}
+
+export interface Library {
+  signature: string[];
+  traits: string[];
+  voice_style: string;
+  voices: { id: string; url: string }[];
+  actions: { id: string; label: string; url: string }[];
+  scenes: { id: string; label: string; description: string; url: string }[];
+}
+export interface ShotEdit { text: string; scene: string; action: string }
+export interface Shot extends ShotEdit { locked: boolean; clip: string; mode: '' | 'preview' | 'speech' }
+export interface Board { revision: number; movie: string; shots: Shot[]; voice: string }
+export interface BoardCommand {
+  operation: 'save' | 'lock' | 'unlock' | 'preview' | 'speech' | 'fill' | 'join';
+  index: number;
+  revision: number;
+  edit?: ShotEdit;
 }

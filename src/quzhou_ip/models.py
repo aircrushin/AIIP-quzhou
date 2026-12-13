@@ -47,6 +47,7 @@ class CampaignPack(BaseModel):
     created_at: str
     topic_id: str
     topic_title: str
+    studio_voice: str = "warm_bestie"
     persona_name: str
     brand_slogan: str
     compliance_notes: list[str]

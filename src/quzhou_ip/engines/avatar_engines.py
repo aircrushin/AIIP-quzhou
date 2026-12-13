@@ -562,9 +562,20 @@ def _compose_cinematic_video(
     else:
         filters.append("[framed]null[pre_sub]")
 
-    filters.append(
-        f"[pre_sub]subtitles='{sub_escaped}':charenc=UTF-8:force_style='{style}'[vout]"
+    # Minimal Homebrew builds lack libass. Mux a selectable Chinese track instead.
+    soft_subs = ' subtitles ' not in subprocess.check_output(
+        ['ffmpeg', '-hide_banner', '-filters'], text=True, errors='replace'
     )
+    subtitle_args = []
+    if soft_subs:
+        filters.append('[pre_sub]null[vout]')
+        input_args.extend(['-i', str(srt_path)])
+        subtitle_args = ['-map', f"{input_args.count('-i') - 1}:s:0", '-c:s', 'mov_text',
+                         '-metadata:s:s:0', 'language=zho', '-disposition:s:0', 'default']
+    else:
+        filters.append(
+            f"[pre_sub]subtitles='{sub_escaped}':charenc=UTF-8:force_style='{style}'[vout]"
+        )
 
     output_video.parent.mkdir(parents=True, exist_ok=True)
     filter_script_path = output_video.with_name(f"{output_video.stem}_filtergraph.txt")
@@ -580,6 +591,8 @@ def _compose_cinematic_video(
         "[vout]",
         "-map",
         audio_map,
+        *subtitle_args,
+        "-t", f"{total_dur:.3f}",
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -592,7 +605,7 @@ def _compose_cinematic_video(
         "aac",
         "-b:a",
         "192k",
-        "-shortest",
+        *([] if soft_subs else ["-shortest"]),
         "-movflags",
         "+faststart",
         str(output_video),

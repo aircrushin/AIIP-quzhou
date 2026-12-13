@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import html
 import subprocess
+import tempfile
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +25,11 @@ def _render_html_to_png(
     tmp_html = output_png.with_suffix(".html")
     tmp_html.write_text(html_content, encoding="utf-8")
     browser = Path(edge_browser_path)
-    if not browser.exists():
-        raise FileNotFoundError(f"未找到 Edge 浏览器用于渲染封面: {browser}")
+    if not browser.is_file():
+        browser = Path(shutil.which('chromium') or shutil.which('google-chrome') or
+                       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+        if not browser.is_file():
+            raise FileNotFoundError('未找到封面渲染所需的 Edge 或 Chrome 浏览器')
     cmd = [
         str(browser),
         "--headless=new",
@@ -40,7 +45,9 @@ def _render_html_to_png(
         tmp_html.resolve().as_uri(),
     ])
     try:
-        subprocess.run(cmd, capture_output=True, text=True, check=True)
+        with tempfile.TemporaryDirectory() as profile:
+            cmd.insert(1, f'--user-data-dir={profile}')
+            subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=60)
     finally:
         tmp_html.unlink(missing_ok=True)
     if not output_png.exists():

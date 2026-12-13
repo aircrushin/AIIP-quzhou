@@ -5,6 +5,7 @@ from datetime import datetime
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,8 @@ from quzhou_ip.engines.avatar_engines import (
     compose_platform_video,
     get_avatar_engine,
 )
+from quzhou_ip.studio_ai import StudioAI
+from quzhou_ip.engines.cloud_video import PROVIDERS, generate_clip
 from quzhou_ip.engines.tts_engine import _convert_to_wav_16k, synthesize_voice
 from quzhou_ip.engines.visual_renderer import (
     render_avatar_portrait,
@@ -123,13 +126,22 @@ def run_campaign(
     skip_video: bool = False,
     cinematic_edit: bool | None = None,
     root: Path = PROJECT_ROOT,
+    studio_ai: StudioAI | None = None,
 ) -> dict[str, Any]:
     runtime = load_runtime(root=root)
+    if studio_ai is not None:
+        tts_provider = studio_ai.speech_provider
+        if tts_provider == 'minimax_speech':
+            runtime['tts'][tts_provider].update(studio_ai=studio_ai, model=studio_ai.speech_model)
+    elif sys.platform == 'darwin':
+        tts_provider = tts_provider or 'macos_say'
+        avatar_provider = avatar_provider or 'local_preview'
     persona = load_persona(root=root)
     pack = generate_campaign_pack(
         topic_id=topic_id,
         custom_brief=custom_brief,
         selected_platforms=platforms,
+        studio_ai=studio_ai,
         root=root,
     )
 
@@ -137,10 +149,14 @@ def run_campaign(
     campaign_dir = output_root / pack.campaign_id
     campaign_dir.mkdir(parents=True, exist_ok=True)
 
+    if voice_id in runtime.get('tts', {}).get('minimax_speech', {}).get('voice_presets', {}):
+        pack.studio_voice = voice_id
     pack_json_path = campaign_dir / "campaign_pack.json"
     pack_json_path.write_text(pack.model_dump_json(indent=2), encoding="utf-8")
 
     video_cfg = copy.deepcopy(runtime.get("video", {}))
+    if sys.platform == 'darwin':
+        video_cfg['subtitle_font'] = 'PingFang SC'
     if cinematic_edit is not None:
         video_cfg.setdefault("cinematic_edit", {})["enabled"] = bool(cinematic_edit)
     edge_browser = video_cfg.get(
@@ -160,7 +176,9 @@ def run_campaign(
     renders: dict[str, AvatarRenderResult] = {}
 
     chosen_avatar = avatar_provider or runtime.get("avatar", {}).get("provider", "local_preview")
-    avatar_engine = None if skip_video else get_avatar_engine(chosen_avatar)
+    cloud = studio_ai is not None and chosen_avatar in PROVIDERS
+    avatar_engine = None if skip_video or cloud else get_avatar_engine(chosen_avatar)
+    clip = campaign_dir / 'cloud_clip.mp4'
     default_video_targets = set(video_platforms or ["douyin", "xiaohongshu", "shipinhao", "bilibili"])
 
     for key, script in pack.scripts.items():
@@ -197,6 +215,23 @@ def run_campaign(
             edge_browser_path=edge_browser,
         )
         video_path = plat_dir / f"{key}_final.mp4"
+        if cloud and studio_ai is not None:
+            # A campaign shares one billed shot across all aspect ratios.
+            if not clip.exists():
+                generate_clip(chosen_avatar, studio_ai, portrait_path, pack.topic_title, clip)
+            compose_platform_video(
+                raw_video=clip, audio_path=voice.audio_path, srt_path=voice.subtitle_srt_path,
+                output_video=video_path, resolution=script.resolution, duration_sec=voice.duration_sec,
+                video_cfg=video_cfg, hud_overlay_path=hud_overlay_path, loop_video=True,
+                topic_hint=pack.topic_title, root=root,
+            )
+            renders[key] = AvatarRenderResult(
+                provider=chosen_avatar, video_path=video_path, cover_path=cover_path,
+                resolution=script.resolution, duration_sec=voice.duration_sec,
+                mode_note=f'{PROVIDERS[chosen_avatar]} 图生视频循环混剪，MiniMax 旁白，非口型同步',
+                metadata={'model': studio_ai.video_model},
+            )
+            continue
         assert avatar_engine is not None
         renders[key] = avatar_engine.render(
             script=script,

@@ -16,6 +16,7 @@ from quzhou_ip.config_loader import (
     load_platforms,
     load_runtime,
 )
+from quzhou_ip.studio_ai import StudioAI, rewrite
 from quzhou_ip.models import CampaignPack, PlatformScript, SpotInfo, TopicInfo
 
 
@@ -418,6 +419,7 @@ def generate_campaign_pack(
     custom_brief: str | None = None,
     selected_platforms: list[str] | None = None,
     root: Path = PROJECT_ROOT,
+    studio_ai: StudioAI | None = None,
 ) -> CampaignPack:
     persona = load_persona(root=root)
     platforms_cfg = load_platforms(root=root)
@@ -456,4 +458,9 @@ def generate_campaign_pack(
         compliance_notes=persona.get("compliance_guardrails", []),
         scripts=scripts,
     )
+    if studio_ai is not None:
+        rewrite(pack, studio_ai, persona)
+        for script in pack.scripts.values():
+            script.estimated_duration_sec = _estimate_seconds(script.spoken_script)
+        return pack
     return _maybe_polish_with_llm(pack, topic=topic, persona=persona, runtime=runtime)

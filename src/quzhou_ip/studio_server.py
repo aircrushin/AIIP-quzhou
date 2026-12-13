@@ -4,6 +4,7 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -23,6 +24,9 @@ from quzhou_ip.config_loader import (
     load_runtime,
 )
 from quzhou_ip.engines.action_choreographer import resolve_action_clips
+from quzhou_ip.studio_ai import StudioAI, ServiceError
+from quzhou_ip.storyboard import BoardRequest, library, read_board, update_board
+from pydantic import ValidationError
 from quzhou_ip.pipeline import recompose_campaign, run_campaign
 
 
@@ -34,6 +38,9 @@ class StudioJobManager:
         self._jobs: dict[str, dict[str, Any]] = {}
 
     def start_generate(self, payload: dict[str, Any]) -> dict[str, Any]:
+        ai = None
+        if 'ai' in payload:
+            ai = StudioAI.parse_job(payload.pop('ai'), payload.get('avatar_provider'), bool(payload.get('skip_video')))
         job_id = uuid.uuid4().hex[:10]
         queued = self._gpu_lock.locked()
         job = {
@@ -54,6 +61,7 @@ class StudioJobManager:
                     with self._lock:
                         self._jobs[job_id]["note"] = "正在生成全平台文案、封面、配音与数字人成片..."
                     res = run_campaign(
+                        studio_ai=ai,
                         topic_id=payload.get("topic_id") or None,
                         custom_brief=(payload.get("custom_brief") or "").strip() or None,
                         platforms=payload.get("platforms") or None,
@@ -74,7 +82,10 @@ class StudioJobManager:
                 with self._lock:
                     self._jobs[job_id]["status"] = "failed"
                     self._jobs[job_id]["note"] = "生成失败"
-                    self._jobs[job_id]["error"] = str(exc)
+                    self._jobs[job_id]["error"] = (
+                        str(exc) if ai is None or isinstance(exc, ServiceError)
+                        else '生成失败，请检查本机 Chrome、FFmpeg、素材和引擎配置。'
+                    )
 
         threading.Thread(target=_worker, daemon=True).start()
         return dict(job)
@@ -125,6 +136,27 @@ class StudioJobManager:
                     self._jobs[job_id]["error"] = str(exc)
 
         threading.Thread(target=_worker, daemon=True).start()
+        return dict(job)
+
+    def start_board(self, request: BoardRequest) -> dict[str, Any]:
+        job_id = uuid.uuid4().hex[:10]
+        job = dict(job_id=job_id, kind='board', status='running', created_at=time.time(),
+                   note='正在处理分镜…', result=None, error=None)
+        with self._lock:
+            self._jobs[job_id] = job
+
+        def worker() -> None:
+            try:
+                with self._gpu_lock:
+                    result = update_board(request, self.root)
+                with self._lock:
+                    job.update(status='completed', note='分镜已更新', result=result)
+            except Exception as exc:
+                with self._lock:
+                    job.update(status='failed', note='分镜处理失败', error=str(exc) if isinstance(exc, ServiceError)
+                               else '无法处理分镜，请检查本地素材、FFmpeg 和中文字体。')
+
+        threading.Thread(target=worker, daemon=True).start()
         return dict(job)
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
@@ -194,6 +226,7 @@ def load_campaign_detail(campaign_id: str, root: Path = PROJECT_ROOT) -> dict[st
         return None
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
     platforms_out: dict[str, Any] = {}
+    assets = library(root)
     for key, script in (pack.get("scripts") or {}).items():
         pdir = cdir / "media" / key
         video_path = pdir / f"{key}_final.mp4"
@@ -202,6 +235,8 @@ def load_campaign_detail(campaign_id: str, root: Path = PROJECT_ROOT) -> dict[st
         director_plan_path = pdir / f"{key}_final_director_plan.json"
         platforms_out[key] = {
             "script": script,
+            "board": read_board(pdir / 'storyboard', script, assets, pack.get('studio_voice', 'warm_bestie'))
+                     if key != 'wechat_mp' else None,
             "video_url": _safe_rel_url(video_path, root) if video_path.exists() else "",
             "video_path": str(video_path) if video_path.exists() else "",
             "cover_url": _safe_rel_url(cover_path, root) if cover_path.exists() else "",
@@ -242,6 +277,7 @@ def build_overview_payload(root: Path = PROJECT_ROOT) -> dict[str, Any]:
     ditto_dir = Path(ditto_cfg.get("repo_dir", ""))
     ditto_weights = Path(ditto_cfg.get("data_root", ditto_dir / "checkpoints" / "ditto_pytorch"))
     return {
+        "library": library(root),
         "persona": {
             "name": persona.get("name", "衢有礼"),
             "brand_slogan": persona.get("brand_slogan", "南孔圣地·衢州有礼"),
@@ -249,6 +285,7 @@ def build_overview_payload(root: Path = PROJECT_ROOT) -> dict[str, Any]:
             "portrait_url": _safe_rel_url(portrait, root) if portrait.exists() else "",
         },
         "capabilities": {
+            "macos": sys.platform == "darwin",
             "musetalk_ready": mt_dir.exists(),
             "ditto_ready": ditto_dir.exists() and ditto_weights.exists(),
             "action_count": len(actions),
@@ -454,11 +491,26 @@ def create_studio_server(
                 self._send_json({"error": "Invalid JSON"}, status=HTTPStatus.BAD_REQUEST)
                 return
 
+            if parsed.path == '/api/storyboard':
+                if not isinstance(payload, dict) or not self._is_authorized(payload):
+                    self._send_json({'error': '需要有效的生成口令'}, status=HTTPStatus.UNAUTHORIZED)
+                    return
+                try:
+                    request = BoardRequest.model_validate({k: v for k, v in payload.items() if k != 'token'})
+                except ValidationError:
+                    self._send_json({'error': '分镜参数无效，请检查台词和所选镜头。'}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(job_manager.start_board(request), status=HTTPStatus.ACCEPTED)
+                return
             if parsed.path == "/api/generate":
                 if not self._is_authorized(payload):
                     self._send_json({"error": "需要有效的生成口令 (X-Studio-Token)"}, status=HTTPStatus.UNAUTHORIZED)
                     return
-                job = job_manager.start_generate(payload)
+                try:
+                    job = job_manager.start_generate(payload)
+                except ServiceError as exc:
+                    self._send_json({'error': str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                    return
                 self._send_json(job, status=HTTPStatus.ACCEPTED)
                 return
             if parsed.path == "/api/recompose":

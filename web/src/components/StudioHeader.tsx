@@ -1,126 +1,94 @@
-import { Film, Moon, Sparkles, Sun } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import { Aperture, AudioLines, Clapperboard, Film, FolderClock, GalleryHorizontalEnd, Images, Moon, PersonStanding, Settings2, Sun, UserRound, X } from 'lucide-react';
+import { Sidebar, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import type { StudioLink } from '@/lib/studio-status';
 import type { OverviewPayload } from '@/types/studio';
 
-interface StudioHeaderProps {
+const pages = {
+  create: { label: '策划出片', icon: Aperture },
+  board: { label: '分镜工坊', icon: Clapperboard },
+  review: { label: '作品审阅', icon: GalleryHorizontalEnd },
+  history: { label: '历史批次', icon: FolderClock },
+  showcase: { label: '路演样片', icon: Film },
+  library: { label: '小礼档案', icon: UserRound },
+  voices: { label: '声音试听', icon: AudioLines },
+  actions: { label: '动作素材', icon: PersonStanding },
+  scenes: { label: '衢州实景', icon: Images },
+  settings: { label: 'API 设置', icon: Settings2 },
+};
+export type StudioView = keyof typeof pages;
+export type AssetView = 'library' | 'voices' | 'actions' | 'scenes';
+
+export function currentView(): StudioView {
+  const key = window.location.hash.slice(1);
+  return Object.prototype.hasOwnProperty.call(pages, key) ? key as StudioView : 'create';
+}
+
+interface Props {
   overview: OverviewPayload | null;
   studioLink: StudioLink;
-  showcaseActive: boolean;
-  onToggleShowcase: () => void;
+  view: StudioView;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
 }
 
-export function StudioHeader({
-  overview,
-  studioLink,
-  showcaseActive,
-  onToggleShowcase,
-  theme,
-  onToggleTheme,
-}: StudioHeaderProps) {
-  const linkLabel =
-    studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '本机工坊未在线' : '正在检测本机工坊';
-  const linkVariant = studioLink === 'online' ? 'success' : studioLink === 'offline' ? 'warning' : 'outline';
-  const linkDot =
-    studioLink === 'online' ? 'bg-success' : studioLink === 'offline' ? 'bg-warning' : 'bg-muted-foreground';
+export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view'>) {
+  const { isMobile, setOpenMobile, open } = useSidebar();
+  const compact = !isMobile && !open;
   const persona = overview?.persona;
-  const caps = overview?.capabilities;
-
+  const close = () => setOpenMobile(false);
+  const navItem = (id: StudioView) => {
+    const { label, icon: Icon } = pages[id];
+    return (
+      <a key={id} href={`#${id}`} onClick={close} aria-current={view === id ? 'page' : undefined}
+        title={label} aria-label={label} className={`flex h-10 shrink-0 items-center gap-3 rounded-lg text-sm transition-colors hover:bg-sidebar-accent focus-visible:outline-2 aria-[current=page]:bg-sidebar-primary aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-primary-foreground ${compact ? 'justify-center' : 'px-3'}`}>
+        <Icon className="size-[18px] shrink-0" strokeWidth={1.7} />
+        {!compact && <><span>{label}</span>{id === 'history' && <span className="ml-auto text-xs tabular-nums opacity-75">{overview?.campaigns.length}</span>}</>}
+      </a>
+    );
+  };
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1560px] items-center justify-between gap-4 px-5 sm:px-8">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <Avatar className="size-10 border border-border shadow-xs">
-            {persona?.portrait_url ? (
-              <AvatarImage
-                src={persona.portrait_url}
-                alt={persona.name || '衢有礼'}
-                className="object-cover object-top"
-              />
-            ) : null}
-            <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
-              {persona?.name?.slice(0, 2) || '有礼'}
-            </AvatarFallback>
-          </Avatar>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate font-heading font-semibold text-base tracking-tight text-foreground">
-                {persona?.name ? `「${persona.name}」内容工坊` : '「衢有礼」内容工坊'}
-              </h1>
-              <Badge variant="secondary" size="sm" className="hidden sm:inline-flex">
-                {persona?.brand_slogan || '南孔圣地 · 衢州有礼'}
-              </Badge>
-            </div>
-            <p className="truncate text-muted-foreground text-xs">
-              AI 文旅数字人多动作编排 · 本地口型驱动 · 实景 B-Roll 与国风配乐
-            </p>
-          </div>
+    <Sidebar collapsible="icon">
+      <div className="flex h-full min-h-0 flex-col bg-sidebar text-foreground">
+        <div className={`flex h-20 shrink-0 items-center gap-3 ${compact ? 'justify-center' : 'px-5'}`}>
+          {persona?.portrait_url ? <img src={persona.portrait_url} alt="小礼" className="size-10 rounded-full object-cover object-top ring-1 ring-sidebar-border" /> : <Aperture />}
+          {!compact && <div><div className="font-semibold tracking-wide">衢有礼内容工坊</div>
+            <div className="mt-0.5 text-xs opacity-70">{persona?.brand_slogan || '南孔圣地·衢州有礼'}</div></div>}
+          {isMobile && <button type="button" className="ml-auto p-2" onClick={close} aria-label="关闭导航"><X className="size-4" /></button>}
         </div>
-
-        <div className="flex shrink-0 items-center gap-2.5">
-          <Badge variant={linkVariant} size="lg" className="gap-1.5 font-normal" role="status">
-            <span className={`size-1.5 rounded-full ${linkDot}`} />
-            {linkLabel}
-          </Badge>
-          {caps ? (
-            <div className="hidden items-center gap-1.5 xl:flex">
-              <Badge variant="outline" size="lg" className="gap-1.5 font-normal">
-                <span
-                  className={`size-1.5 rounded-full ${
-                    caps.musetalk_ready ? 'bg-success' : 'bg-warning'
-                  }`}
-                />
-                MuseTalk 1.5 {caps.musetalk_ready ? 'GPU 就绪' : '待部署'}
-              </Badge>
-              <Badge variant="outline" size="lg" className="font-normal">
-                {caps.action_count} 动作库
-              </Badge>
-              <Badge variant="outline" size="lg" className="font-normal">
-                {caps.broll_count} 实景画卡
-              </Badge>
-              {caps.audio_design_enabled ? (
-                <Badge variant="outline" size="lg" className="font-normal">
-                  国风闪避配乐
-                </Badge>
-              ) : null}
-              <Badge variant="success" size="lg" className="font-normal">
-                <Sparkles className="size-3" />
-                边际成本 ¥0
-              </Badge>
-            </div>
-          ) : null}
-
-          {caps?.showcase_url ? (
-            <>
-              <Separator orientation="vertical" className="hidden h-5 xl:block" />
-              <Button
-                variant={showcaseActive ? 'default' : 'outline'}
-                size="sm"
-                onClick={onToggleShowcase}
-              >
-                <Film className="size-3.5" />
-                {showcaseActive ? '退出路演样片' : '60s 路演样片'}
-              </Button>
-            </>
-          ) : null}
-
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? '切换浅色外观' : '切换深色外观'}
-            title={theme === 'dark' ? '切换浅色外观' : '切换深色外观'}
-          >
-            {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
-        </div>
+        <nav aria-label="工坊导航" className={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-4 ${compact ? 'px-2' : 'px-3'}`}>
+          {!compact && <p className="px-3 pt-4 pb-2 text-xs tracking-wider opacity-65">创作工作台</p>}
+          {navItem('create')}
+          {overview?.library && navItem('board')}
+          {navItem('review')}
+          {navItem('history')}
+          {overview?.capabilities.showcase_url && navItem('showcase')}
+          {overview?.library && <>
+            <div className="mx-3 my-3 border-t border-sidebar-border" />
+            {!compact && <p className="px-3 pb-2 text-xs tracking-wider opacity-65">小礼资产库</p>}
+            {navItem('library')}{navItem('voices')}{navItem('actions')}{navItem('scenes')}
+          </>}
+        </nav>
+        <div className={`shrink-0 border-t border-sidebar-border py-3 ${compact ? 'px-2' : 'px-3'}`}>{navItem('settings')}</div>
       </div>
+    </Sidebar>
+  );
+}
+
+export function WorkspaceBar({ studioLink, theme, onToggleTheme, view }: Omit<Props, 'overview'>) {
+  const { isMobile, open } = useSidebar();
+  const toggleLabel = theme === 'dark' ? '切换浅色外观' : '切换深色外观';
+  return (
+    <header className="sticky top-0 z-20 flex h-15 items-center gap-3 border-b bg-background px-4 sm:px-6">
+      <SidebarTrigger aria-label={isMobile || !open ? '展开导航' : '收起导航'} title="切换导航 (⌘/Ctrl+B)" />
+      <h1 className="border-s ps-3 text-base font-semibold">{pages[view].label}</h1>
+      <span role="status" className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+        <span className={`size-2 rounded-full ${studioLink === 'online' ? 'bg-success' : 'bg-muted-foreground'}`} />
+        {studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '工坊离线' : '正在连接'}
+      </span>
+      <Button variant="ghost" size="icon-sm" onClick={onToggleTheme} aria-label={toggleLabel} title={toggleLabel}>
+        {theme === 'dark' ? <Sun /> : <Moon />}
+      </Button>
     </header>
   );
 }

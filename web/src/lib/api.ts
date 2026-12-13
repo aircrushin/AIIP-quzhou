@@ -5,6 +5,7 @@ import {
   responseMeansOffline,
 } from '@/lib/studio-status';
 import type {
+  BoardCommand,
   CampaignDetail,
   GenerateRequest,
   OverviewPayload,
@@ -71,18 +72,29 @@ export function fetchJobStatus(jobId: string): Promise<StudioJob> {
   return requestJson<StudioJob>(`/api/jobs/${encodeURIComponent(jobId)}`);
 }
 
-export function startGenerateJob(payload: GenerateRequest): Promise<StudioJob> {
+export function startGenerateJob(payload: GenerateRequest, token = ''): Promise<StudioJob> {
   return requestJson<StudioJob>('/api/generate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
     body: JSON.stringify(payload),
   });
 }
 
-export function startRecomposeJob(payload: RecomposeRequest): Promise<StudioJob> {
+export function startRecomposeJob(payload: RecomposeRequest, token = ''): Promise<StudioJob> {
   return requestJson<StudioJob>('/api/recompose', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function startBoardJob(payload: BoardCommand & {
+  campaign_id: string; platform: string;
+  ai?: { minimax_key: string; speech_model: string; region: string };
+}, token: string) {
+  return requestJson<StudioJob>('/api/storyboard', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
     body: JSON.stringify(payload),
   });
 }
