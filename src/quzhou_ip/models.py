@@ -73,6 +73,7 @@ class AvatarRenderResult(BaseModel):
 
 
 AvatarProviderName = Literal[
+    "wav2lip",
     "local_preview",
     "duix_avatar",
     "musetalk",

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import sys
 import shutil
 import subprocess
 import time
@@ -755,6 +757,67 @@ def _prepare_choreographed_base_video(
     return choreo_path, action_plan
 
 
+class Wav2LipAvatarEngine:
+    """Mac 本机调优版：在混剪前按完整配音驱动动作母版。"""
+
+    name = "wav2lip"
+
+    def render(
+        self,
+        script: PlatformScript,
+        voice: VoiceSynthesisResult,
+        cover_path: Path,
+        output_video: Path,
+        avatar_cfg: dict[str, Any],
+        video_cfg: dict[str, Any],
+        hud_overlay_path: Path | None = None,
+        base_video_path: Path | None = None,
+    ) -> AvatarRenderResult:
+        from quzhou_ip.studio_ai import ServiceError
+
+        if sys.platform != 'darwin' or int(video_cfg.get('fps', 25)) != 25:
+            raise ServiceError('Wav2Lip 调优版需要 macOS 和 25 fps 母版。')
+        if not base_video_path or not base_video_path.is_file():
+            raise ServiceError('Wav2Lip 需要真人视频母版，请选择写实版小礼。')
+        cfg = avatar_cfg.get('wav2lip') or {}
+        delay = int(cfg.get('delay_frames', 2))
+        python = cfg.get('python_exe') or sys._base_executable
+        worker = PROJECT_ROOT / 'quyouli-film' / 'lipsync-test' / 'drive.py'
+        director = _prepare_director_plan(voice.subtitle_srt_path, voice.duration_sec, video_cfg)
+        choreo, actions = _prepare_choreographed_base_video(
+            srt_path=voice.subtitle_srt_path, duration_sec=voice.duration_sec,
+            avatar_cfg=avatar_cfg, video_cfg=video_cfg, output_video=output_video,
+            base_video_path=base_video_path, broll_inserts=director.broll_inserts if director else None,
+        )
+        raw = output_video.with_name(f'{script.platform}_lipsync_raw.mp4')
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run([
+                str(python), '-IB', str(worker), str(choreo or base_video_path), str(voice.wav_path),
+                str(raw), str(math.ceil(voice.duration_sec * 25)), str(delay),
+            ], check=True)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise ServiceError('Wav2Lip 生成失败，请检查本机推理环境、模型权重和人脸母版，或手动选择快速预览。') from exc
+        _, plan = compose_platform_video(
+            raw_video=raw, audio_path=voice.audio_path, srt_path=voice.subtitle_srt_path,
+            output_video=output_video, resolution=script.resolution, duration_sec=voice.duration_sec,
+            video_cfg=video_cfg, hud_overlay_path=hud_overlay_path, director_plan=director,
+            topic_hint=f'{script.title} {script.cover_headline} {script.spoken_script[:80]}',
+        )
+        return AvatarRenderResult(
+            provider=self.name, video_path=output_video, cover_path=cover_path,
+            resolution=script.resolution, duration_sec=voice.duration_sec,
+            mode_note=f'本机 Wav2Lip GAN 调优版（原版频谱，口型延迟 {delay} 帧，仅供内部评估）',
+            metadata={
+                'model': 'wav2lip_gan_96', 'delay_frames': delay, 'raw_lipsync_video': str(raw),
+                'broll_count': len(plan.broll_inserts) if plan else 0,
+                'camera_beats': len(plan.camera_beats) if plan else 0,
+                'action_beats': len(actions.beats) if actions else 0,
+                'action_sequence': [beat.action_id for beat in actions.beats] if actions else [],
+            },
+        )
+
+
 class LocalPreviewAvatarEngine:
     """免外部GPU依赖的本地快出预览引擎：优先使用动态真人母版视频无缝循环+HUD+配音+硬字幕，无母版时降级封面。"""
 
@@ -1389,6 +1452,7 @@ class CommercialWebhookAvatarEngine:
 
 def get_avatar_engine(provider: str):
     registry = {
+        "wav2lip": Wav2LipAvatarEngine(),
         "local_preview": LocalPreviewAvatarEngine(),
         "duix_avatar": DuixAvatarEngine(),
         "musetalk": MuseTalkAvatarEngine(),

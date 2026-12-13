@@ -30,36 +30,12 @@ def path(key):
     return OUT / (FILENAMES[key]+'.mp4')
 
 
-def patch_geometry(j):
-    cx, cy, width = centers[j]
-    x, y = round(cx)-76, round(cy)-56
-    yy, xx = np.mgrid[:112, :152].astype('float32')
-    dx, dy = xx+x-cx, yy+y-cy
-    # More room for generated lower lips than for upper lips; leave nose and jaw alone.
-    d = np.sqrt((dx/(width*.5+1.5))**2 + (dy/np.where(dy<0, 17., 28.))**2)
-    u = np.clip((1.54-d)/.54,0,1).astype('float32')
-    alpha = (u*u*(3-2*u))[:,:,None]
-    flanks = (np.abs(dx)>40) & (np.abs(dx)<50) & (np.abs(dy)<14)
-    return (np.s_[y:y+112,x:x+152], alpha, flanks, x, y)
-
-
 def composite(key):
     pred = np.load(WORK/(key+'.npy'), allow_pickle=False)
     assert len(pred)==N and pred.dtype==np.uint8
     control = np.empty((N, 112, 152, 3), dtype=np.uint8)
     for j, frame in enumerate(t['frames']()):
-        box, alpha, flanks, x, y = patch_geometry(j)
-        original = frame[box].astype(np.float32)
-        m = cv2.invertAffineTransform(warps[j,int(key=='ed')])
-        m[:,2] -= [x,y]
-        generated = cv2.warpAffine(pred[j], m, (152,112), flags=cv2.INTER_CUBIC,
-                                   borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
-        # Offset bounded to 8 levels in 8-bit BGR; use skin at the lateral edges only.
-        offset = np.clip(np.median((original-generated)[flanks],axis=0),-8,8)
-        patch = np.rint(original + (generated+offset-original)*alpha).clip(0,255).astype(np.uint8)
-        assert np.array_equal(patch[alpha[:,:,0]==0],frame[box][alpha[:,:,0]==0])
-        control[j] = patch
-        frame[box] = patch
+        control[j] = t['lip']['composite_patch'](frame, pred[j], warps[j,int(key=='ed')], centers[j])
         yield frame
     np.save(WORK/(key+'-before-codec.npy'),control,allow_pickle=False)
 

@@ -41,8 +41,12 @@ tts:
 
 avatar:
   # 核心复用策略：默认支持成熟的开源数字人项目，未启动外部GPU服务时可降级到 local_preview 快速出片验稿
-  # 支持: local_preview | duix_avatar | musetalk | ditto | livetalking | commercial_webhook
+  # 支持: wav2lip | local_preview | duix_avatar | musetalk | ditto | livetalking | commercial_webhook
   provider: "musetalk"
+  macos_provider: "wav2lip"  # Mac 本地默认，可切换为 local_preview
+  wav2lip:
+    python_exe: ""  # 留空使用创建工坊虚拟环境的基础 Python
+    delay_frames: 2  # GAN 96 + 原版梅尔频谱，25 fps 下口型晚 80 ms
   # 视觉形象风格：realistic（真人电影写实版）| virtual_3d（高颜值次时代3D国风虚拟人版）
   style: "realistic"
   base_video: "assets/avatar/quyouli_base_25fps.mp4"

@@ -92,39 +92,7 @@ def features():
     return a
 
 
-def similarity(p):
-    target = 512 * np.array([[.37691676,.46864664], [.62285697,.46912813], [.50123859,.61331904],
-                            [.39308822,.725411], [.61150205,.72490465]])
-    # Fit scale, roll and translation only. No deformation of the lips.
-    a = np.zeros((10, 4))
-    a[::2, 0], a[::2, 1], a[::2, 2] = p[:, 0], -p[:, 1], 1
-    a[1::2, 0], a[1::2, 1], a[1::2, 3] = p[:, 1], p[:, 0], 1
-    u,v,x,y = np.linalg.lstsq(a, target.ravel(), rcond=None)[0]
-    return np.array([[u, -v, x], [v, u, y]])
-
-
-def align():
-    from scipy.ndimage import gaussian_filter1d
-    rows = json.loads((WORK/'idle.json').read_text())
-    assert len(rows) == N and all(len(r) == 1 for r in rows)
-    marks = {k: gaussian_filter1d(np.array([r[0][k] for r in rows]), .95, axis=0) for k in rows[0][0]}
-    warps, centers = [], []
-    for j in range(N):
-        p = {k:a[j] for k,a in marks.items()}
-        lips = p['outer']
-        c = (lips.min(0) + lips.max(0))/2
-        width = np.ptp(lips[:, 0])
-        left, right = sorted([p['left'].mean(0), p['right'].mean(0)], key=lambda pt: pt[0])
-        points = np.array([left, right, p['crest'][3], lips[lips[:,0].argmin()], lips[lips[:,0].argmax()]])
-        m = similarity(points)
-        cloud = np.vstack([p[k] for k in ['jaw', 'brow1', 'brow2', 'outer', 'nose']])
-        aligned = cloud @ m[:,:2].T + m[:,2]
-        x1,y1 = aligned.min(0)
-        x2,y2 = aligned.max(0)
-        box = np.array([[96/(x2-x1),0,-96*x1/(x2-x1)], [0,96/(y2-y1),-96*y1/(y2-y1)]])
-        warps.append([box @ np.vstack((m,[0,0,1])), m/2])
-        centers.append([*c, width])
-    return np.array(warps), np.array(centers)
+lip = runpy.run_path(str(HERE/'lip_frames.py'))
 
 
 def prepare():
@@ -134,7 +102,7 @@ def prepare():
         subprocess.run(['swiftc','-O','-suppress-warnings',str(HERE/'landmarks.swift'),'-o',str(WORK/'landmarks')], check=True)
     subprocess.run([str(WORK/'landmarks'), str(VIDEO), str(START), str(WORK/'idle.json')], check=True)
     audio = features()
-    warps, centers = align()
+    warps, centers = lip['align'](json.loads((WORK/'idle.json').read_text()))
     w, e = [], []
 
     def original():
@@ -156,23 +124,6 @@ def peak_mib():
     return peak / (2**20 if sys.platform == 'darwin' else 1024)
 
 
-def upstream_mel():
-    # Wav2Lip authors' mel conventions, including the unscaled FFT and
-    # area-normalized mel filters. Same PCM, frame clock and 16-bin windows.
-    import librosa
-    import soundfile as sf
-    from scipy import signal
-    x, sr = sf.read(SOUND, dtype='float32')
-    assert sr == 48000 and x.shape == (144000,)
-    y = signal.resample_poly(x, 1, 3)
-    y = signal.lfilter([1., -.97], [1.], y)
-    mag = np.abs(librosa.stft(np.pad(y, (0, 3200)), n_fft=800, hop_length=200, win_length=800))
-    bank = librosa.filters.mel(sr=16000, n_fft=800, n_mels=80, fmin=55, fmax=7600, norm='slaney')
-    db = 20 * np.log10(np.maximum(bank @ mag, 1.e-5)) - 20
-    mel = np.clip(8 * (db+100)/100-4, -4, 4)
-    return np.stack([mel[:,j:j+16] for j in np.arange(N)*80//FPS])[:,None].astype(np.float32)
-
-
 def infer(key, strength=.5, upstream=False, delay=0):
     import onnxruntime as ort
     meta = runpy.run_path(str(HERE/'weights.py'))
@@ -183,7 +134,7 @@ def infer(key, strength=.5, upstream=False, delay=0):
     if upstream:
         if key != 'wav':
             raise ValueError('Only Wav2Lip supports this audio comparison')
-        mel = upstream_mel()
+        mel = lip['upstream_mel'](SOUND, N)
         assert mel.shape == (N, 1, 80, 16) and np.isfinite(mel).all()
     if delay:
         if not 0 < delay <= 5:

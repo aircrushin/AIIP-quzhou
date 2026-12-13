@@ -69,8 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument(
         "--avatar",
         default=None,
-        choices=["local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
-        help="数字人视频引擎（Mac 默认 local_preview，其余读取 config/runtime.yaml）",
+        choices=["wav2lip", "local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
+        help="数字人视频引擎（Mac 默认 wav2lip 调优版，其余读取 config/runtime.yaml）",
     )
     gen.add_argument(
         "--style",
@@ -116,8 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     recomp.add_argument(
         "--avatar",
         default=None,
-        choices=["local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
-        help="配合 --redrive 指定重新驱动使用的数字人引擎（默认读取 config/runtime.yaml）",
+        choices=["wav2lip", "local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
+        help="配合 --redrive 指定重新驱动使用的数字人引擎（Mac 默认 wav2lip 调优版）",
     )
 
     live = sub.add_parser("live-push", help="将口播文案推送至成熟开源项目 LiveTalking 24小时直播间")

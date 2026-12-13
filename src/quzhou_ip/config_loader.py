@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,19 @@ def load_persona(root: Path = PROJECT_ROOT) -> dict[str, Any]:
 def load_platforms(root: Path = PROJECT_ROOT) -> dict[str, Any]:
     data = load_yaml("config/platforms.yaml", root=root)
     return data.get("platforms", {})
+
+
+def macos_avatar_provider(avatar_cfg: dict[str, Any]) -> str:
+    provider = avatar_cfg.get('macos_provider', 'wav2lip')
+    if provider not in ('wav2lip', 'local_preview'):
+        raise ValueError('macos_provider 仅支持 wav2lip 或 local_preview')
+    return provider
+
+
+def default_avatar_provider(avatar_cfg: dict[str, Any]) -> str:
+    if sys.platform == 'darwin':
+        return macos_avatar_provider(avatar_cfg)
+    return avatar_cfg.get('provider', 'local_preview')
 
 
 def load_runtime(root: Path = PROJECT_ROOT) -> dict[str, Any]:

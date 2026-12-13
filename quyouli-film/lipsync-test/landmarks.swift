@@ -35,6 +35,6 @@ func scan(_ file: String, from: Int, count: Int) throws -> [[[String: [[Double]]
     return rows
 }
 let args = CommandLine.arguments
-let rows = try scan(args[1], from: Int(args[2])!, count: 75)
+let rows = try scan(args[1], from: Int(args[2])!, count: args.count > 4 ? Int(args[4])! : 75)
 try JSONSerialization.data(withJSONObject: rows).write(to: URL(fileURLWithPath: args[3]), options: .atomic)
 print("frames:", rows.count, "single face:", rows.filter { $0.count == 1 }.count)

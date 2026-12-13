@@ -275,6 +275,11 @@
       document.getElementById('personaPortrait').src = ov.persona.portrait_url;
       document.getElementById('brandSlogan').textContent = ov.persona.brand_slogan;
       const c = ov.capabilities;
+      const engine = document.getElementById('avatarProvider');
+      if (c.macos && !engine.querySelector('option[value="wav2lip"]')) {
+        engine.add(new Option('Wav2Lip GAN 调优版（本地口型）', 'wav2lip'), 0);
+        engine.value = c.macos_provider || 'wav2lip';
+      }
       const pills = [
         `<span class="pill"><span class="dot"></span>Ditto 全脸驱动 ${c.ditto_ready ? 'GPU 就绪' : '待部署'}</span>`,
         `<span class="pill"><span class="dot"></span>MuseTalk 1.5 ${c.musetalk_ready ? 'GPU 就绪' : '待部署'}</span>`,

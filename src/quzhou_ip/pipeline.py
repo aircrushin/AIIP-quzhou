@@ -11,7 +11,7 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from quzhou_ip.config_loader import PROJECT_ROOT, load_persona, load_runtime
+from quzhou_ip.config_loader import PROJECT_ROOT, default_avatar_provider, load_persona, load_runtime
 from quzhou_ip.content_generator import generate_campaign_pack
 from quzhou_ip.engines.avatar_engines import (
     LiveTalkingPushClient,
@@ -131,11 +131,13 @@ def run_campaign(
     runtime = load_runtime(root=root)
     if studio_ai is not None:
         tts_provider = studio_ai.speech_provider
+        if tts_provider == 'edge_tts':
+            runtime['tts'].setdefault('edge_tts', {}).update(
+                rate=f'{studio_ai.edge_rate:+d}%', pitch=f'{studio_ai.edge_pitch:+d}Hz')
         if tts_provider == 'minimax_speech':
             runtime['tts'][tts_provider].update(studio_ai=studio_ai, model=studio_ai.speech_model)
     elif sys.platform == 'darwin':
         tts_provider = tts_provider or 'macos_say'
-        avatar_provider = avatar_provider or 'local_preview'
     persona = load_persona(root=root)
     pack = generate_campaign_pack(
         topic_id=topic_id,
@@ -175,7 +177,7 @@ def run_campaign(
     covers: dict[str, Path] = {}
     renders: dict[str, AvatarRenderResult] = {}
 
-    chosen_avatar = avatar_provider or runtime.get("avatar", {}).get("provider", "local_preview")
+    chosen_avatar = avatar_provider or default_avatar_provider(avatar_cfg)
     cloud = studio_ai is not None and chosen_avatar in PROVIDERS
     avatar_engine = None if skip_video or cloud else get_avatar_engine(chosen_avatar)
     clip = campaign_dir / 'cloud_clip.mp4'
@@ -287,7 +289,7 @@ def recompose_campaign(
     avatar_provider: str | None = None,
     root: Path = PROJECT_ROOT,
 ) -> dict[str, Any]:
-    """复用已有高质量配音与字幕，零额外额度重新混剪；开启 redrive_avatar 时用本地 MuseTalk 1.5 驱动多动作库。"""
+    """复用已有高质量配音与字幕，零额外额度重新混剪；开启 redrive_avatar 时使用已选本地引擎驱动多动作库。"""
     src_dir = Path(campaign_dir)
     if not src_dir.is_absolute():
         src_dir = root / src_dir
@@ -331,8 +333,14 @@ def recompose_campaign(
     covers: dict[str, Path] = {}
     renders: dict[str, AvatarRenderResult] = {}
     base_video_path = resolve_base_video_path(avatar_cfg, root=root) if redrive_avatar else None
-    chosen_redrive_provider = avatar_provider or str(avatar_cfg.get("provider", "ditto"))
+    chosen_redrive_provider = avatar_provider or default_avatar_provider(avatar_cfg)
     redrive_engine = get_avatar_engine(chosen_redrive_provider) if redrive_avatar else None
+
+    source_manifest = src_dir / 'publish_bundle' / 'publish_manifest.json'
+    source_providers = {}
+    if not redrive_avatar and source_manifest.is_file():
+        items = json.loads(source_manifest.read_text(encoding='utf-8')).get('items', [])
+        source_providers = {item['platform']: item.get('avatar_provider') for item in items}
 
     for key, script in new_pack.scripts.items():
         src_plat = src_dir / "media" / key
@@ -437,12 +445,12 @@ def recompose_campaign(
             root=root,
         )
         renders[key] = AvatarRenderResult(
-            provider="musetalk",
+            provider=source_providers.get(key) or "reused_lipsync",
             video_path=dst_video,
             cover_path=dst_cover,
             resolution=script.resolution,
             duration_sec=duration_sec,
-            mode_note="已复用 MuseTalk 1.5 多动作口型与温暖闺蜜配音，升级动态景别、实景 B-Roll、圆角 PiP 及国风闪避配乐",
+            mode_note="已复用原批次的口型与配音，升级动态景别、实景 B-Roll、圆角 PiP 及国风闪避配乐",
             metadata={
                 "source_campaign": str(src_dir),
                 "raw_lipsync_video": str(dst_raw),
