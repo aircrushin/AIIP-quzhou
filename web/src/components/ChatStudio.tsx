@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Clapperboard,
   Copy,
-  Eye,
   History,
   Image as ImageIcon,
   Loader2,
@@ -14,13 +13,13 @@ import {
   Plus,
   Redo2,
   RefreshCw,
-  Send,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
   Undo2,
   X,
 } from 'lucide-react';
+import { createReplyStream } from '@/lib/reply-stream';
 import { ChatCanvas } from '@/components/ChatCanvas';
 import { ChatTimeline } from '@/components/ChatTimeline';
 import { Button } from '@/components/ui/button';
@@ -50,7 +49,6 @@ import {
   type ChatRender,
   type ChatState,
   type Connections,
-  type ModelPreview,
   type OnlinePlanner,
   type Planner,
 } from '@/lib/chat';
@@ -117,7 +115,7 @@ export function ChatStudio({
   activePlatform,
   onRender,
 }: Props) {
-  const [state, storeChat] = useState(restoreChat);
+  const [state, updateChat] = useState(restoreChat);
   const [undo, setUndo] = useState<ChatState[]>([]);
   const [redo, setRedo] = useState<ChatState[]>([]);
   const [provider, setProvider] = useState<Planner>('local');
@@ -131,9 +129,8 @@ export function ChatStudio({
   const [engine, setEngine] = useState<ChatRender['engine']>('local_preview');
   const [status, setStatus] = useState<Connections | null>(null);
   const [scope, setScope] = useState(defaultContext);
-  const [preview, setPreview] = useState<{ request: string; data: ModelPreview } | null>(null);
-  const [pending, setPending] = useState<'check' | 'preview' | 'message' | null>(null);
-  const [liveRun, setLiveRun] = useState<string | null>(null);
+  const [pending, setPending] = useState<'check' | 'message' | null>(null);
+  const [liveReply, setLiveReply] = useState('');
   const [error, setError] = useState('');
 
   // ChatCut workspace interactive UI state
@@ -151,7 +148,6 @@ export function ChatStudio({
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
-  const previewTitleRef = useRef<HTMLHeadingElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(0);
@@ -170,16 +166,6 @@ export function ChatStudio({
   const payload = planPayload(state, provider, scope, activeModel, { mode: effectiveMode, sessionId: activeSessionId });
   const needsRestart = online && !previewSupported;
   const canSend = !disabled && !needsRestart && !!payload.message && !(payload.draft && issue);
-  const reviewed =
-    online &&
-    previewSupported &&
-    preview?.request === JSON.stringify(payload) &&
-    preview.data.provider === provider &&
-    (preview.data.model ?? '') === activeModel &&
-    (preview.data.mode ?? 'sandbox') === effectiveMode &&
-    (preview.data.session_id ?? '') === activeSessionId
-      ? preview.data
-      : null;
 
   const source = campaign?.platforms[activePlatform];
   const fromBoard =
@@ -241,13 +227,9 @@ export function ChatStudio({
   // Scroll chat log to bottom on new turns
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [turns, pending, liveRun]);
+  }, [turns, pending, liveReply]);
 
   useEffect(() => () => { abortRef.current?.abort(); }, []);
-
-  useEffect(() => {
-    if (reviewed) previewTitleRef.current?.focus();
-  }, [reviewed]);
 
   // Close popovers on Escape & toggle play on Space
   useEffect(() => {
@@ -293,11 +275,6 @@ export function ChatStudio({
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
     };
   }, [playing, effectiveTotal]);
-
-  function updateChat(next: ChatState) {
-    setPreview(null);
-    storeChat(next);
-  }
 
   function checkpoint() {
     setUndo(previous => [...previous.slice(-14), state]);
@@ -370,7 +347,6 @@ export function ChatStudio({
   function selectAgentModel(target: OnlinePlanner, nextModel: string) {
     const cleaned = normalizeAgentModel(nextModel);
     setAgentModels(prev => ({ ...prev, [target]: cleaned }));
-    setPreview(null);
     setError('');
     setCustomModelError('');
   }
@@ -409,48 +385,32 @@ export function ChatStudio({
     }
   }
 
-  async function send(confirmOnline = false, overrideMessage?: string) {
-    const nextState = overrideMessage !== undefined ? { ...state, input: overrideMessage } : state;
-    const nextPayload = planPayload(nextState, provider, scope, activeModel, {
-      mode: effectiveMode,
-      sessionId: activeSessionId,
-    });
-    const nextCanSend = !disabled && !needsRestart && !!nextPayload.message && !(nextPayload.draft && issue);
-    if (!nextCanSend || (confirmOnline && !reviewed)) return;
-    if (overrideMessage !== undefined) {
-      storeChat(nextState);
-    }
+  async function send(overrideMessage?: string) {
+    const nextState = overrideMessage === undefined ? state : { ...state, input: overrideMessage };
+    const nextPayload = overrideMessage === undefined ? payload : { ...payload, message: overrideMessage.trim() };
+    if (disabled || abortRef.current || needsRestart || !nextPayload.message || (nextPayload.draft && issue)) return;
+    if (overrideMessage !== undefined) updateChat(nextState);
 
-    const previewOnly = online && !confirmOnline;
-    setPending(previewOnly ? 'preview' : 'message');
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPending('message');
     setError('');
-    setPreview(null);
     setOpenMenu(null);
-
     try {
-      if (previewOnly) {
-        const data = await previewShots(nextPayload, token);
-        setPreview({ request: JSON.stringify(nextPayload), data });
-        return;
-      }
-      if (online && streamSupported) {
-        const controller = new AbortController();
-        abortRef.current = controller;
-        setLiveRun(nextPayload.message);
-        const response = await streamShots(nextPayload, token, reviewed?.fingerprint, () => {}, controller.signal);
-        setLiveRun(null);
-        checkpoint();
-        updateChat(applyReply(nextState, provider, response, activeModel, effectiveMode));
-        return;
-      }
-      const response = await planShots(nextPayload, token, reviewed?.fingerprint);
+      // Keep the server's payload consistency check within the same send action.
+      const fingerprint = online ? (await previewShots(nextPayload, token)).fingerprint : undefined;
+      if (controller.signal.aborted) return;
+      const response = online && streamSupported
+        ? await streamShots(nextPayload, token, fingerprint, createReplyStream(setLiveReply), controller.signal)
+        : await planShots(nextPayload, token, fingerprint);
+      if (controller.signal.aborted) return;
       checkpoint();
       updateChat(applyReply(nextState, provider, response, activeModel, effectiveMode));
     } catch (e) {
-      setLiveRun(null);
-      setError(e instanceof Error ? e.message : '本轮未完成，原稿已保留。');
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '本轮未完成，原稿已保留。');
     } finally {
       abortRef.current = null;
+      setLiveReply('');
       setPending(null);
     }
   }
@@ -462,7 +422,6 @@ export function ChatStudio({
     setProvider('local');
     setAgentMode('sandbox');
     setEngine('local_preview');
-    setPreview(null);
     setScope(defaultContext);
     setPlaying(false);
     setPlayhead(0);
@@ -782,7 +741,7 @@ export function ChatStudio({
             className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13.5px] leading-[1.7] text-foreground [overflow-wrap:anywhere]"
           >
             {/* Empty Greeting — ChatCut editorial layout */}
-            {!turns.length && !liveRun && (
+            {!turns.length && pending !== 'message' && (
               <div className="space-y-4">
                 <div className="ml-auto max-w-[92%] rounded-[14px] bg-neutral-100 px-3.5 py-3 text-[13px] leading-[1.65] text-foreground dark:bg-neutral-800">
                   <p>
@@ -830,7 +789,7 @@ export function ChatStudio({
                       disabled={disabled}
                       onClick={() => {
                         if (provider === 'local') {
-                          void send(false, dir.prompt);
+                          void send(dir.prompt);
                         } else {
                           suggest(dir.prompt);
                         }
@@ -975,13 +934,18 @@ export function ChatStudio({
             {pending === 'message' && (
               <div className="space-y-2">
                 <p className="ml-auto w-fit max-w-[92%] rounded-[14px] bg-muted px-3.5 py-2.5 whitespace-pre-wrap">
-                  {liveRun ?? state.input}
+                  {payload.message}
                 </p>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Loader2 className="size-3.5 animate-spin" />
-                  <span role="status">小礼正在编排镜头…</span>
-                  {liveRun && <Button size="xs" variant="outline" onClick={() => abortRef.current?.abort()}>停止</Button>}
+                  <span role="status">{liveReply ? '小礼正在回复…' : '小礼正在编排镜头…'}</span>
+                  {online && streamSupported && <Button size="xs" variant="outline" onClick={() => abortRef.current?.abort()}>停止</Button>}
                 </div>
+                {liveReply && (
+                  <div className="whitespace-pre-wrap text-[13.5px] leading-[1.7] [overflow-wrap:anywhere]">
+                    {liveReply}
+                  </div>
+                )}
               </div>
             )}
 
@@ -989,7 +953,7 @@ export function ChatStudio({
             {needsRestart && (
               <div className="space-y-2 rounded-xl border border-border bg-muted/60 p-3 text-xs leading-5 text-foreground">
                 <p role="status">
-                  当前工坊后台不支持发送前预览，在线编排已暂停。请重启工坊并刷新页面，或先改用本地编排。
+                  当前工坊后台不支持在线编排校验，在线编排已暂停。请重启工坊并刷新页面，或先改用本地编排。
                 </p>
                 <Button
                   size="xs"
@@ -997,7 +961,6 @@ export function ChatStudio({
                   disabled={disabled}
                   onClick={() => {
                     setProvider('local');
-                    setPreview(null);
                     setError('');
                     inputRef.current?.focus();
                   }}
@@ -1005,71 +968,6 @@ export function ChatStudio({
                   改用本地编排
                 </Button>
               </div>
-            )}
-
-            {/* Online Send-Before-Confirm Preview Card */}
-            {reviewed && (
-              <section
-                aria-label="发送前预览"
-                className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 text-xs shadow-xs"
-              >
-                <h3 ref={previewTitleRef} tabIndex={-1} className="font-semibold text-foreground outline-none">
-                  发给 {planners[provider]}
-                  {reviewed.model ? `（${reviewed.model}）` : ''} 的内容 · 尚未发送
-                </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  模式：{agentModes[reviewed.mode ?? 'sandbox'].label}
-                  {reviewed.workspace ? `（${reviewed.workspace}）` : ''} · 模型：{reviewed.model ?? 'CLI 默认'}
-                  {reviewed.mode && reviewed.mode !== 'sandbox'
-                    ? reviewed.session_id
-                      ? ` · 续接会话 ${reviewed.session_id.slice(0, 8)}…`
-                      : ' · 新建原生会话'
-                    : ''}
-                  {' '}· {payload.history.length} 轮问答 ·{' '}
-                  {payload.draft ? `${payload.draft.shots.length} 镜拍摄稿` : '不附带拍摄稿'}
-                </p>
-                {reviewed.mode === 'workspace-write' && (
-                  <p className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800 dark:text-amber-200">
-                    工作区可写模式：确认后本机 CLI 可在项目目录中执行命令与修改文件，请在下方确认提示词后再发送。
-                  </p>
-                )}
-                <pre
-                  tabIndex={0}
-                  aria-label="工坊提供的完整提示词"
-                  className="max-h-44 overflow-auto rounded-lg bg-muted p-2.5 font-sans text-[12px] leading-5 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
-                >
-                  {reviewed.prompt}
-                </pre>
-                <details className="text-[11.5px] text-muted-foreground">
-                  <summary className="cursor-pointer">查看输出格式和素材选项</summary>
-                  <pre
-                    tabIndex={0}
-                    className="mt-1.5 max-h-36 overflow-auto rounded-lg bg-muted p-2 font-mono text-[10.5px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]"
-                  >
-                    {JSON.stringify(reviewed.schema, null, 2)}
-                  </pre>
-                </details>
-                <p className="text-[11px] leading-4 text-muted-foreground">
-                  确认后会连接本机 CLI 模型服务，可能消耗账号额度，不会自动生成视频。
-                </p>
-                <div className="flex justify-end gap-2 pt-0.5">
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() => {
-                      setPreview(null);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    返回修改
-                  </Button>
-                  <Button size="xs" disabled={!canSend} onClick={() => void send(true)}>
-                    <Send className="size-3" />
-                    确认发送给 {planners[provider]}
-                  </Button>
-                </div>
-              </section>
             )}
 
             {error && (
@@ -1148,7 +1046,6 @@ export function ChatStudio({
                       type="button"
                       onClick={() => {
                         setProvider(key);
-                        setPreview(null);
                         setError('');
                         setCustomModelOpen(false);
                         setCustomModelError('');
@@ -1174,7 +1071,7 @@ export function ChatStudio({
                             ? '本机规则引擎 · 极速不联网'
                             : workspaceSupported
                               ? '本机原生 CLI · 支持沙箱 / 工作区与会话续接'
-                              : '本机 CLI 只读沙箱 · 发送前可预览'}
+                              : '本机 CLI 只读沙箱 · 发送可能消耗额度'}
                         </div>
                       </div>
                       {provider === key && <Check className="size-3.5 shrink-0 text-foreground" />}
@@ -1277,7 +1174,6 @@ export function ChatStudio({
                           aria-checked={agentMode === m}
                           onClick={() => {
                             setAgentMode(m);
-                            setPreview(null);
                             setError('');
                           }}
                           className={`cursor-pointer rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors ${
@@ -1301,7 +1197,6 @@ export function ChatStudio({
                             checked={resumeSession}
                             onChange={e => {
                               setResumeSession(e.target.checked);
-                              setPreview(null);
                             }}
                           />
                           <span>
@@ -1331,7 +1226,6 @@ export function ChatStudio({
                         checked={scope.history}
                         onChange={e => {
                           setScope({ ...scope, history: e.target.checked });
-                          setPreview(null);
                         }}
                       />
                       附带 {planners[provider]} 最近问答（最多 5 轮）
@@ -1342,7 +1236,6 @@ export function ChatStudio({
                         checked={scope.draft}
                         onChange={e => {
                           setScope({ ...scope, draft: e.target.checked });
-                          setPreview(null);
                         }}
                       />
                       附带当前拍摄稿{draft ? `（${draft.shots.length} 镜）` : '（暂无）'}
@@ -1371,13 +1264,18 @@ export function ChatStudio({
 
             {/* Composer Card */}
             <div className="rounded-[16px] border border-border bg-card px-3.5 pt-3 pb-2.5 shadow-xs transition-all focus-within:border-foreground/45 focus-within:ring-2 focus-within:ring-foreground/10">
+              {effectiveMode === 'workspace-write' && (
+                <p className="mb-1 text-[11px] text-amber-700 dark:text-amber-300">
+                  发送后，{planners[provider]} 可在项目中执行命令和修改文件。
+                </p>
+              )}
               <textarea
                 ref={inputRef}
                 aria-label="给小礼的消息"
                 rows={2}
                 disabled={disabled}
                 maxLength={1000}
-                value={state.input}
+                value={pending === 'message' ? '' : state.input}
                 onChange={e => handleInputChange(e.target.value)}
                 placeholder="告诉小礼你想怎么改，用 @ 引用素材"
                 onKeyDown={e => {
@@ -1430,16 +1328,14 @@ export function ChatStudio({
                   </button>
                   <button
                     type="button"
-                    disabled={!canSend || !!reviewed}
+                    disabled={!canSend}
                     onClick={() => void send()}
-                    aria-label={online ? '预览发送内容' : '发送'}
-                    title={online ? '预览发送内容' : '发送 (Enter)'}
+                    aria-label="发送"
+                    title={online ? `发送给 ${planners[provider]} (Enter)` : '发送 (Enter)'}
                     className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
                   >
-                    {pending === 'preview' || pending === 'message' ? (
+                    {pending === 'message' ? (
                       <Loader2 className="size-3.5 animate-spin" />
-                    ) : online ? (
-                      <Eye className="size-3.5" strokeWidth={2} />
                     ) : (
                       <ArrowUp className="size-4" strokeWidth={2.2} />
                     )}
@@ -1477,7 +1373,7 @@ export function ChatStudio({
             onCheckpoint={checkpoint}
             onPickStarter={prompt => {
               if (provider === 'local') {
-                void send(false, prompt);
+                void send(prompt);
               } else {
                 suggest(prompt);
               }
@@ -1508,7 +1404,7 @@ export function ChatStudio({
             onChangePlatform={nextPlatform => updateChat({ ...state, platform: nextPlatform })}
             onSelectStarter={prompt => {
               if (provider === 'local') {
-                void send(false, prompt);
+                void send(prompt);
               } else {
                 suggest(prompt);
               }
