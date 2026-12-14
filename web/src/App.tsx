@@ -1,3 +1,5 @@
+import { ChatStudio } from '@/components/ChatStudio';
+import { CHAT_JOB, type ChatRender } from '@/lib/chat';
 import { initialSettings, jobSettings } from '@/lib/ai-settings';
 import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
@@ -16,6 +18,7 @@ import {
   fetchHealth,
   fetchJobStatus,
   fetchOverview,
+  renderChat,
   startBoardJob,
   startGenerateJob,
   startRecomposeJob,
@@ -114,6 +117,9 @@ export default function App() {
           }
         }
         setOverview(ov);
+        if (!window.location.hash && ov.capabilities.local_chat && ov.library) {
+          window.location.replace('#chat');
+        }
         if (ov.topics.length > 0 && !ov.topics.some((topic) => topic.id === selectedTopic)) {
           setSelectedTopic(ov.topics[0].id);
         }
@@ -152,13 +158,16 @@ export default function App() {
         try {
           const job = await fetchJobStatus(jobId);
           setActiveJob(job);
+          if (job.kind === 'chat' && job.status !== 'running') sessionStorage.removeItem(CHAT_JOB);
           if (job.status === 'completed') {
             stopPolling();
             if (job.kind === 'board' && job.result?.campaign_id) {
               await loadCampaign(job.result.campaign_id, job.result.platform);
             } else {
               await loadStudio(job.result?.campaign_id);
-              if (currentView() === 'create') window.location.hash = 'review';
+              if (currentView() === 'create' || (job.kind === 'chat' && currentView() === 'chat')) {
+                window.location.hash = 'review';
+              }
             }
             return;
           }
@@ -173,12 +182,14 @@ export default function App() {
             markStudioOffline();
             return;
           }
+          const lostChat = sessionStorage.getItem(CHAT_JOB) === jobId;
+          if (lostChat) sessionStorage.removeItem(CHAT_JOB);
           setActiveJob((prev) =>
             prev
               ? {
                   ...prev,
                   status: 'failed',
-                  note: '查询任务状态失败',
+                  note: lostChat ? '无法恢复出片任务，请先查看历史批次，草稿仍可继续编辑' : '查询任务状态失败',
                   error: error instanceof Error ? error.message : '网络异常',
                 }
               : null,
@@ -200,6 +211,29 @@ export default function App() {
     const jobId = resumableJobId(activeJobRef.current);
     if (jobId) pollJob(jobId);
   }, [studioLink, loading, pollJob]);
+
+  useEffect(() => {
+    if (!overview?.capabilities.local_chat || activeJobRef.current) return;
+    const id = sessionStorage.getItem(CHAT_JOB);
+    if (!id || !/^[0-9a-f]{10}$/.test(id)) return;
+    setActiveJob({ job_id: id, kind: 'chat', status: 'running', created_at: Date.now() / 1000,
+      note: '正在恢复本机出片任务…', result: null, error: null });
+    pollJob(id);
+  }, [overview, pollJob]);
+
+  const handleChatRender = async (payload: ChatRender) => {
+    if (submitting || activeJobRef.current?.status === 'running') return;
+    setSubmitting(true);
+    try {
+      const job = await renderChat(payload, settings.token.trim());
+      setActiveJob(job);
+      sessionStorage.setItem(CHAT_JOB, job.job_id);
+      pollJob(job.job_id);
+    } catch (error) {
+      setActiveJob({ job_id: 'error', kind: 'chat', status: 'failed', created_at: Date.now() / 1000,
+        note: '对话出片未启动', result: null, error: error instanceof Error ? error.message : '请稍后再试' });
+    } finally { setSubmitting(false); }
+  };
 
   const handleTogglePlatform = (platform: string) => {
     setVideoPlatforms((prev) => {
@@ -305,13 +339,38 @@ export default function App() {
     }
   };
 
+  const isChatWorkspace =
+    view === 'chat' && !loading && studioLink === 'online' && Boolean(overview?.capabilities.local_chat && overview.library);
+
   return (
     <SidebarProvider className="bg-muted/40 text-foreground" style={{ '--sidebar-width': '14.5rem', '--sidebar-width-icon': '4rem' } as React.CSSProperties}>
       <StudioSidebar view={view} overview={overview} />
-      <div className="min-w-0 flex-1">
-        <WorkspaceBar view={view} studioLink={studioLink} theme={theme}
+      <div className={isChatWorkspace ? 'flex h-dvh min-w-0 flex-1 flex-col overflow-hidden bg-background' : 'min-w-0 flex-1'}>
+        <WorkspaceBar overview={overview} view={view} studioLink={studioLink} theme={theme}
           onToggleTheme={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')} />
-        <main className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6 xl:p-8">
+        {overview?.capabilities.local_chat && overview.library && (
+          <Activity mode={isChatWorkspace ? 'visible' : 'hidden'}>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <ChatStudio
+                assets={overview.library}
+                portrait={overview.persona.portrait_url}
+                personaName={overview.persona.name}
+                token={settings.token.trim()}
+                previewSupported={overview.capabilities.chat_preview === true}
+                streamSupported={overview.capabilities.chat_stream === true}
+                workspaceSupported={overview.capabilities.chat_workspace === true}
+                workspaceName={overview.capabilities.workspace_name ?? ''}
+                macos={!!overview.capabilities.macos}
+                busy={isJobRunning}
+                activeJob={activeJob}
+                campaign={activeCampaign}
+                activePlatform={activePlatform}
+                onRender={handleChatRender}
+              />
+            </div>
+          </Activity>
+        )}
+        <main className={isChatWorkspace ? 'hidden' : 'mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6 xl:p-8'}>
           {loadError && <Alert variant="error">
             <AlertCircle className="size-4" />
             <AlertTitle>工坊数据加载失败</AlertTitle>
@@ -322,6 +381,9 @@ export default function App() {
             <StudioOffline onRetry={() => { setStudioLink('checking'); setLoading(true); void loadStudio(); }} />
           ) : overview && <>
             {activeJob && <JobStatus activeJob={activeJob} />}
+            {view === 'chat' && (!overview.capabilities.local_chat || !overview.library) && (
+              <p>对话创作仅在本机工坊开放。<a href="#create" className="underline">去六端策划</a></p>
+            )}
             {view === 'create' && <CreateWorkspace
               topics={overview.topics} selectedTopic={selectedTopic} onSelectTopic={setSelectedTopic}
               isCustom={isCustom} onCustomChange={setIsCustom}
@@ -332,6 +394,18 @@ export default function App() {
               voiceId={voiceId} onChangeVoiceId={setVoiceId}
               onGenerate={handleGenerate} isJobRunning={isJobRunning}
             />}
+            {view === 'history' && overview.capabilities.showcase_url && (
+              <a href="#showcase" className="inline-flex text-sm font-medium text-primary hover:underline">播放精选作品 · 衢有礼路演样片（60 秒）</a>
+            )}
+            {(view === 'review' || view === 'board') && (
+              <nav aria-label="作品操作" className="flex items-center gap-4 text-sm">
+                <a href="#history" className="text-muted-foreground hover:underline">返回作品列表</a>
+                {view === 'board' && activeCampaign && <a href="#review" className="hover:underline">查看作品</a>}
+                {view === 'review' && overview.library && activeCampaign && Object.values(activeCampaign.platforms).some(asset => asset.board) && (
+                  <a href="#board" className="font-medium text-primary hover:underline">编辑分镜</a>
+                )}
+              </nav>
+            )}
             {view === 'history' && <CampaignHistory campaigns={overview.campaigns}
               activeCampaignId={activeCampaign?.campaign_id ?? null} onSelectCampaign={openCampaign} />}
             {view === 'settings' && <ApiSettings settings={settings} onChange={setSettings} engine={avatarProvider} />}
@@ -340,7 +414,7 @@ export default function App() {
                 {overview.library ? <AssetLibrary view={view} assets={overview.library}
                   persona={overview.persona} voice={voiceId} onVoice={setVoiceId} /> : (
                   <p className="py-12 text-center text-sm">当前工坊暂无对应素材。
-                    <a className="ml-2 underline" href="#create">去策划出片</a></p>
+                    <a className="ml-2 underline" href="#create">去六端策划</a></p>
                 )}
               </AssetTabs>
             )}
@@ -352,13 +426,13 @@ export default function App() {
             )}
             {((view === 'board' && (!overview.library || !activeCampaign))
               || (view === 'showcase' && !overview.capabilities.showcase_url)) && (
-              <p className="py-12 text-center text-sm">{view === 'board' && !activeCampaign ? '请先生成一个批次，再编辑分镜。' : '当前工坊暂无对应素材。'}
-                <a className="ml-2 underline" href="#create">去策划出片</a></p>
+              <p className="py-12 text-center text-sm">{view === 'board' && !activeCampaign ? '请先生成作品，再编辑分镜。' : '当前工坊暂无对应素材。'}
+                <a className="ml-2 underline" href="#create">去六端策划</a></p>
             )}
             {(view === 'review' || (view === 'showcase' && overview.capabilities.showcase_url)) && <ReviewStage
               campaign={activeCampaign} activePlatform={activePlatform} onSelectPlatform={setActivePlatform}
               showcaseActive={view === 'showcase'} showcaseUrl={overview.capabilities.showcase_url}
-              onExitShowcase={() => { window.location.hash = 'review'; }}
+              onExitShowcase={() => { window.location.hash = 'history'; }}
               onRecompose={handleRecompose} isJobRunning={isJobRunning}
             />}
           </>}

@@ -1,4 +1,4 @@
-import { Aperture, Clapperboard, Film, FolderClock, GalleryHorizontalEnd, Library, Moon, Settings2, Sun, X } from 'lucide-react';
+import { Aperture, GalleryHorizontalEnd, Library, MessageCircle, Moon, Settings2, Sun, X } from 'lucide-react';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import type { ReactNode } from 'react';
 import { Sidebar, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
@@ -7,14 +7,13 @@ import type { StudioLink } from '@/lib/studio-status';
 import type { OverviewPayload } from '@/types/studio';
 
 const pages = {
-  create: { label: '策划出片', icon: Aperture },
-  board: { label: '分镜工坊', icon: Clapperboard },
-  review: { label: '作品审阅', icon: GalleryHorizontalEnd },
-  history: { label: '历史批次', icon: FolderClock },
-  showcase: { label: '路演样片', icon: Film },
-  library: { label: '资产管理', icon: Library },
-  settings: { label: 'API 设置', icon: Settings2 },
+  create: { label: '与小礼创作', icon: MessageCircle },
+  history: { label: '我的作品', icon: GalleryHorizontalEnd },
+  library: { label: 'IP 资产', icon: Library },
+  settings: { label: '设置', icon: Settings2 },
 };
+// Keep existing hash links, but group their titles and navigation by task.
+const subpages = { chat: 'create', review: 'history', board: 'history', showcase: 'history' } as const;
 const assetTabs = {
   library: '小礼档案',
   voices: '声音试听',
@@ -22,7 +21,12 @@ const assetTabs = {
   scenes: '衢州实景',
 };
 export type AssetView = keyof typeof assetTabs;
-export type StudioView = keyof typeof pages | AssetView;
+export type StudioView = keyof typeof pages | keyof typeof subpages | AssetView;
+
+function sectionFor(view: StudioView): keyof typeof pages {
+  if (isAssetView(view)) return 'library';
+  return view === 'create' || view === 'history' || view === 'settings' ? view : subpages[view];
+}
 
 export function isAssetView(view: string): view is AssetView {
   return Object.prototype.hasOwnProperty.call(assetTabs, view);
@@ -30,7 +34,7 @@ export function isAssetView(view: string): view is AssetView {
 
 export function currentView(): StudioView {
   const key = window.location.hash.slice(1);
-  return isAssetView(key) || Object.prototype.hasOwnProperty.call(pages, key) ? key as StudioView : 'create';
+  return isAssetView(key) || Object.prototype.hasOwnProperty.call(subpages, key) || Object.prototype.hasOwnProperty.call(pages, key) ? key as StudioView : 'create';
 }
 
 export function AssetTabs({ view, children }: { view: AssetView; children: ReactNode }) {
@@ -61,11 +65,12 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
   const compact = !isMobile && !open;
   const persona = overview?.persona;
   const close = () => setOpenMobile(false);
-  const page = isAssetView(view) ? 'library' : view;
+  const page = sectionFor(view);
   const navItem = (id: keyof typeof pages) => {
     const { label, icon: Icon } = pages[id];
+    const target = id === 'create' && overview?.capabilities.local_chat && overview.library ? 'chat' : id;
     return (
-      <a key={id} href={`#${id}`} onClick={close} aria-current={page === id ? 'page' : undefined}
+      <a key={id} href={`#${target}`} onClick={close} aria-current={page === id ? 'page' : undefined}
         title={label} aria-label={label} className={`flex h-10 shrink-0 items-center gap-3 rounded-lg text-sm transition-colors hover:bg-sidebar-accent focus-visible:outline-2 aria-[current=page]:bg-sidebar-primary aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-primary-foreground ${compact ? 'justify-center' : 'px-3'}`}>
         <Icon className="size-[18px] shrink-0" strokeWidth={1.7} />
         {!compact && <><span>{label}</span>{id === 'history' && <span className="ml-auto text-xs tabular-nums opacity-75">{overview?.campaigns.length}</span>}</>}
@@ -82,12 +87,8 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
           {isMobile && <button type="button" className="ml-auto p-2" onClick={close} aria-label="关闭导航"><X className="size-4" /></button>}
         </div>
         <nav aria-label="工坊导航" className={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-4 ${compact ? 'px-2' : 'px-3'}`}>
-          {!compact && <p className="px-3 pt-4 pb-2 text-xs tracking-wider opacity-65">创作工作台</p>}
           {navItem('create')}
-          {overview?.library && navItem('board')}
-          {navItem('review')}
           {navItem('history')}
-          {overview?.capabilities.showcase_url && navItem('showcase')}
           {navItem('library')}
         </nav>
         <div className={`shrink-0 border-t border-sidebar-border py-3 ${compact ? 'px-2' : 'px-3'}`}>{navItem('settings')}</div>
@@ -96,16 +97,26 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
   );
 }
 
-export function WorkspaceBar({ studioLink, theme, onToggleTheme, view }: Omit<Props, 'overview'>) {
+export function WorkspaceBar({ studioLink, theme, onToggleTheme, view, overview }: Props) {
   const { isMobile, open } = useSidebar();
   const toggleLabel = theme === 'dark' ? '切换浅色外观' : '切换深色外观';
   return (
-    <header className="sticky top-0 z-20 flex h-15 items-center gap-3 border-b bg-background px-4 sm:px-6">
+    <header className="sticky top-0 z-20 flex h-15 shrink-0 items-center gap-2 sm:gap-3 border-b bg-background px-4 sm:px-6">
       <SidebarTrigger aria-label={isMobile || !open ? '展开导航' : '收起导航'} title="切换导航 (⌘/Ctrl+B)" />
-      <h1 className="border-s ps-3 text-base font-semibold">{pages[isAssetView(view) ? 'library' : view].label}</h1>
-      <span role="status" className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+      <h1 className={`shrink-0 border-s ps-3 text-base font-semibold ${sectionFor(view) === 'create' && overview?.capabilities.local_chat && overview.library ? 'max-md:sr-only' : ''}`}>{pages[sectionFor(view)].label}</h1>
+      {(view === 'chat' || view === 'create') && overview?.capabilities.local_chat && overview.library && (
+        <nav aria-label="创作方式" className="flex shrink-0 rounded-lg bg-muted p-1 text-xs sm:ms-3 sm:text-sm">
+          {([['chat', '对话创作'], ['create', '六端策划']] as const).map(([id, label]) => (
+            <a key={id} href={`#${id}`} aria-current={view === id ? 'page' : undefined}
+              className="rounded-md px-2 py-1.5 text-muted-foreground hover:text-foreground aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:px-3">
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+      <span role="status" className="ml-auto flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
         <span className={`size-2 rounded-full ${studioLink === 'online' ? 'bg-success' : 'bg-muted-foreground'}`} />
-        {studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '工坊离线' : '正在连接'}
+        <span className="max-md:sr-only">{studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '工坊离线' : '正在连接'}</span>
       </span>
       <Button variant="ghost" size="icon-sm" onClick={onToggleTheme} aria-label={toggleLabel} title={toggleLabel}>
         {theme === 'dark' ? <Sun /> : <Moon />}

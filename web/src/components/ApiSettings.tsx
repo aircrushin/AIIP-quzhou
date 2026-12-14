@@ -125,7 +125,7 @@ export function ApiSettings({ settings: s, onChange, engine }: Props) {
                 {field('seedance', 'Seedance 模型或接入点 ID')}
               </>}
               {!active && <p className="text-xs leading-5 text-muted-foreground">
-                {activeVideo === null ? '当前模式不调用视频 API，可提前填写。' : `要用于生成，请在「策划出片」的「视频服务」选择${kling ? '可灵 Kling' : ' Seedance'}。`}
+                {activeVideo === null ? '当前模式不调用视频 API，可提前填写。' : `要用于生成，请在「六端策划」的「视频服务」选择${kling ? '可灵 Kling' : ' Seedance'}。`}
               </p>}
             </div>
           </details>
@@ -155,7 +155,7 @@ export function ApiSettings({ settings: s, onChange, engine }: Props) {
             {choice('region', 'MiniMax 服务区', [['cn', '中国大陆'], ['global', '国际版']])}
             {field('minimax_key', 'MiniMax API Key', engine === 'minimax' ? (s.speech === 'edge_tts' ? '用于视频' : '配音和视频共用') : '用于配音')}
             </>}
-            {s.speech === 'edge_tts' ? <p className="text-xs">微软在线配音无需密钥，在策划出片中调整音色。</p> : field('speech_model', 'MiniMax 配音模型')}
+            {s.speech === 'edge_tts' ? <p className="text-xs">微软在线配音无需密钥，在六端策划中调整音色。</p> : field('speech_model', 'MiniMax 配音模型')}
             {engine === 'minimax' && field('minimax', '海螺视频模型')}
           </>}
         </>}
@@ -163,7 +163,7 @@ export function ApiSettings({ settings: s, onChange, engine }: Props) {
         {field('token', '工坊生成口令（选填）', '仅在管理员启用时填写')}
         <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...s, ...emptyKeys })}>清空密钥和口令</Button>
-        <a href="#create" className="text-sm underline underline-offset-4">返回策划出片</a></div>
+        <a href="#create" className="text-sm underline underline-offset-4">返回六端策划</a></div>
       </div>
     </section>
   );

@@ -365,7 +365,7 @@ export function CampaignHistory({ campaigns, activeCampaignId, onSelectCampaign 
           size="sm"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          aria-label="搜索历史批次" placeholder="搜索主题或批次 ID"
+          aria-label="搜索作品" placeholder="搜索主题或作品编号"
           className="ps-8"
         />
       </div>
@@ -376,9 +376,9 @@ export function CampaignHistory({ campaigns, activeCampaignId, onSelectCampaign 
             <EmptyMedia variant="icon">
               <FolderClock className="size-4" />
             </EmptyMedia>
-            <EmptyTitle className="text-sm">暂无匹配批次</EmptyTitle>
+            <EmptyTitle className="text-sm">暂无匹配作品</EmptyTitle>
             <EmptyDescription className="text-xs">
-              可切换至「策划出片」生成新批次，或清空筛选条件。
+              清空搜索条件，或到「与小礼创作」生成新作品。
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
