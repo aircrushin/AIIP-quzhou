@@ -40,7 +40,7 @@ def _render_dashboard_html(
     tpl_dir = root / "src" / "quzhou_ip" / "templates"
     env = Environment(
         loader=FileSystemLoader(str(tpl_dir)),
-        autoescape=select_autoescape(["html"]),
+        autoescape=select_autoescape(["html", "html.j2"]),
     )
     tpl = env.get_template("dashboard.html.j2")
     items = []
