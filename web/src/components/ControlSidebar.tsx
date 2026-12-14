@@ -149,34 +149,12 @@ export function CreateWorkspace({
         </Tabs>
       </section>
       <section className="flex min-w-0 flex-col gap-5 rounded-2xl border bg-background p-5 sm:p-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">出片设置</h2>
-          <a href="#settings" className="text-xs text-muted-foreground underline underline-offset-4">API 设置</a>
-        </div>
-        {macos && (
-          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <Checkbox checked={settings.macLocal} onCheckedChange={macLocal => onSettings({ ...settings, macLocal })} />
-            Mac 本地生成（无需密钥）
-          </label>
-        )}
+        <h2 className="text-base font-semibold">生成内容</h2>
         <label className="flex items-center gap-2 text-xs font-medium">
           <Checkbox checked={settings.skip} onCheckedChange={skip => onSettings({ ...settings, skip })} />
           仅生成文案和封面
         </label>
         {!settings.skip && <>
-        {macos && settings.macLocal && (
-          <div className="space-y-1.5">
-            <Label htmlFor="mac-engine" className="text-xs font-medium">本机视频引擎</Label>
-            <select id="mac-engine" className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-              value={settings.macEngine} onChange={e => onSettings({ ...settings, macEngine: e.target.value })}>
-              <option value="wav2lip">Wav2Lip GAN 调优版</option>
-              <option value="local_preview">快速预览（不同步口型）</option>
-            </select>
-            {settings.macEngine === 'wav2lip' && (
-              <p className="text-xs leading-5 text-muted-foreground">本机同步口型，仅供内部评估。公开使用前请确认授权。</p>
-            )}
-          </div>
-        )}
         <div className="space-y-2.5">
           <Label className="text-xs font-medium text-foreground">合成视频目标平台</Label>
           <div className="grid grid-cols-2 gap-2">
@@ -207,75 +185,100 @@ export function CreateWorkspace({
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={settings.speech === 'edge_tts'} onCheckedChange={enabled =>
-            onSettings({ ...settings, speech: enabled ? 'edge_tts' : 'default' })} />
-          微软 Edge TTS（免密钥）
-        </label>
-        {settings.speech === 'edge_tts' && <div className="space-y-3 text-xs">
-          <p className="text-muted-foreground">在线配音，旁白文本将发送给微软。</p>
-          <label className="grid gap-1.5">微软音色
-            <select className="h-8 rounded-md border bg-background px-2" value={settings.edgeVoice}
-              onChange={e => onSettings({ ...settings, edgeVoice: e.target.value })}>
-              <option value="zh-CN-XiaoxiaoNeural">晓晓 · 女声</option>
-              <option value="zh-CN-XiaoyiNeural">晓伊 · 女声</option>
-              <option value="zh-CN-YunxiNeural">云希 · 男声</option>
-              <option value="zh-CN-YunyangNeural">云扬 · 男声</option>
-            </select>
-          </label>
-          {([['edgeRate', '语速', 50, '%'], ['edgePitch', '音调', 20, 'Hz']] as const).map(([key, title, max, unit]) => (
-            <label key={key} className="grid gap-1">{title} {Number(settings[key]) > 0 ? '+' : ''}{settings[key]}{unit}
-              <input type="range" className="w-full accent-primary" min={-max} max={max} value={settings[key]}
-                onChange={e => onSettings({ ...settings, [key]: e.target.value })} />
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">高级设置 · 视频与配音</summary>
+          <div className="mt-4 space-y-4">
+            {macos && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <Checkbox checked={settings.macLocal} onCheckedChange={macLocal => onSettings({ ...settings, macLocal })} />
+                Mac 本地生成（无需密钥）
+              </label>
+            )}
+            {macos && settings.macLocal && (
+              <div className="space-y-1.5">
+                <Label htmlFor="mac-engine" className="text-xs font-medium">本机视频引擎</Label>
+                <select id="mac-engine" className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  value={settings.macEngine} onChange={e => onSettings({ ...settings, macEngine: e.target.value })}>
+                  <option value="wav2lip">Wav2Lip GAN 调优版</option>
+                  <option value="local_preview">快速预览（不同步口型）</option>
+                </select>
+              </div>
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={settings.speech === 'edge_tts'} onCheckedChange={enabled =>
+                onSettings({ ...settings, speech: enabled ? 'edge_tts' : 'default' })} />
+              微软 Edge TTS（免密钥）
             </label>
-          ))}
-        </div>}
-        {!settings.macLocal && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-foreground">视频服务</Label>
-            <Select
-              items={engines}
-              value={avatarProvider}
-              onValueChange={(value) => {
-                if (value) onChangeAvatarProvider(value);
-              }}
-            >
-              <SelectTrigger size="sm">
-                <SelectValue placeholder="选择引擎" />
-              </SelectTrigger>
-              <SelectPopup>
-                {engines.map((engine) => (
-                  <SelectItem key={engine.value} value={engine.value}>
-                    {engine.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+            {settings.speech === 'edge_tts' && <div className="space-y-3 text-xs">
+              <label className="grid gap-1.5">微软音色
+                <select className="h-8 rounded-md border bg-background px-2" value={settings.edgeVoice}
+                  onChange={e => onSettings({ ...settings, edgeVoice: e.target.value })}>
+                  <option value="zh-CN-XiaoxiaoNeural">晓晓 · 女声</option>
+                  <option value="zh-CN-XiaoyiNeural">晓伊 · 女声</option>
+                  <option value="zh-CN-YunxiNeural">云希 · 男声</option>
+                  <option value="zh-CN-YunyangNeural">云扬 · 男声</option>
+                </select>
+              </label>
+              {([['edgeRate', '语速', 50, '%'], ['edgePitch', '音调', 20, 'Hz']] as const).map(([key, title, max, unit]) => (
+                <label key={key} className="grid gap-1">{title} {Number(settings[key]) > 0 ? '+' : ''}{settings[key]}{unit}
+                  <input type="range" className="w-full accent-primary" min={-max} max={max} value={settings[key]}
+                    onChange={e => onSettings({ ...settings, [key]: e.target.value })} />
+                </label>
+              ))}
+            </div>}
+            {!settings.macLocal && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-foreground">视频服务</Label>
+                <Select
+                  items={engines}
+                  value={avatarProvider}
+                  onValueChange={(value) => {
+                    if (value) onChangeAvatarProvider(value);
+                  }}
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue placeholder="选择引擎" />
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {engines.map((engine) => (
+                      <SelectItem key={engine.value} value={engine.value}>
+                        {engine.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </div>
+
+              {settings.speech !== 'edge_tts' && <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-foreground">配音音色</Label>
+                <Select
+                  items={VOICE_PRESETS}
+                  value={voiceId}
+                  onValueChange={(value) => {
+                    if (value) onChangeVoiceId(value);
+                  }}
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue placeholder="选择音色" />
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {VOICE_PRESETS.map((voice) => (
+                      <SelectItem key={voice.value} value={voice.value}>
+                        {voice.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </div>}
+            </div>}
+
+            <a href="#settings" className="inline-block text-xs text-muted-foreground underline underline-offset-4">配置生成服务</a>
           </div>
-
-          {settings.speech !== 'edge_tts' && <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-foreground">配音音色</Label>
-            <Select
-              items={VOICE_PRESETS}
-              value={voiceId}
-              onValueChange={(value) => {
-                if (value) onChangeVoiceId(value);
-              }}
-            >
-              <SelectTrigger size="sm">
-                <SelectValue placeholder="选择音色" />
-              </SelectTrigger>
-              <SelectPopup>
-                {VOICE_PRESETS.map((voice) => (
-                  <SelectItem key={voice.value} value={voice.value}>
-                    {voice.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          </div>}
-        </div>}
-
+        </details>
+        {macos && settings.macLocal && settings.macEngine === 'wav2lip' && (
+          <p className="text-xs leading-5 text-muted-foreground">本机同步口型，仅供内部评估。公开使用前请确认授权。</p>
+        )}
+        {settings.speech === 'edge_tts' && <p className="text-xs text-muted-foreground">在线配音，旁白文本将发送给微软。</p>}
         </>}
         {!settings.macLocal && !settings.skip && ['minimax', 'kling', 'seedance'].includes(avatarProvider) && (
           <p className="text-xs leading-5 text-muted-foreground">
