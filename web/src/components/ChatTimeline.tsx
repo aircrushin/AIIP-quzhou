@@ -1,5 +1,5 @@
-import { useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { Maximize2, Pause, Play, Plus } from 'lucide-react';
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { ChevronUp, Pause, Play, Plus } from 'lucide-react';
 import { platforms } from '@/lib/chat';
 import {
   formatRulerTick,
@@ -27,7 +27,6 @@ interface Props {
   onSelectShot: (index: number) => void;
   onAddShot: () => void;
   onChangePlatform: (platform: string) => void;
-  onToggleInspector: () => void;
   onSelectStarter?: (prompt: string) => void;
 }
 
@@ -97,12 +96,12 @@ export function ChatTimeline({
   onSelectShot,
   onAddShot,
   onChangePlatform,
-  onToggleInspector,
   onSelectStarter,
 }: Props) {
   const tracksRef = useRef<HTMLDivElement>(null);
   const scrubbingRef = useRef(false);
 
+  const [expanded, setExpanded] = useState(false);
   const effectiveTotal = hasDraft ? Math.max(totalDuration, 4) : STARTER_TOTAL;
   const rulerScaleMax = Math.max(effectiveTotal * 1.15, 10.5);
 
@@ -150,7 +149,7 @@ export function ChatTimeline({
   return (
     <section
       aria-label="多轨时间线"
-      className="flex h-[236px] shrink-0 flex-col border-t border-border bg-neutral-50 select-none sm:h-[248px] dark:bg-neutral-950"
+      className={`flex shrink-0 flex-col border-t border-border bg-muted select-none ${expanded ? 'h-[236px] sm:h-[248px]' : ''}`}
     >
       {/* Top Transport Strip */}
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-background px-3">
@@ -189,7 +188,7 @@ export function ChatTimeline({
           >
             {playing ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current" />}
           </button>
-          <span className="font-mono text-[11.5px] tracking-tight text-muted-foreground tabular-nums">
+          <span className="hidden min-[420px]:inline font-mono text-[11.5px] tracking-tight text-muted-foreground tabular-nums">
             <span className="font-medium text-foreground">{formatTimecode(playhead)}</span>
             <span className="mx-1 opacity-50">/</span>
             <span>{formatTimecode(effectiveTotal)}</span>
@@ -202,18 +201,17 @@ export function ChatTimeline({
           </span>
           <button
             type="button"
-            onClick={onToggleInspector}
-            title="切换镜头微调面板"
-            aria-label="切换镜头微调面板"
-            className="flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            onClick={() => setExpanded(open => !open)}
+            aria-expanded={expanded}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md px-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Maximize2 className="size-3.5" strokeWidth={1.8} />
+            时间线<ChevronUp className={`size-3.5 ${expanded ? 'rotate-180' : ''}`} />
           </button>
         </div>
       </div>
 
       {/* Timeline Grid */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {expanded && <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Track Headers */}
         <div className="flex w-[72px] shrink-0 flex-col border-r border-border bg-background sm:w-[82px]">
           <div className="flex h-7 shrink-0 items-center justify-center border-b border-border font-mono text-[10.5px] font-medium text-muted-foreground tabular-nums">
@@ -488,7 +486,7 @@ export function ChatTimeline({
             <div className="mx-auto h-full w-[1.5px] bg-foreground" />
           </div>
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

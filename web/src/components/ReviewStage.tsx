@@ -355,14 +355,17 @@ export function ReviewStage({
         </FramePanel>
       </Frame>
 
-      <DirectorTimeline
-        actionPlan={currentAsset.action_plan}
-        directorPlan={currentAsset.director_plan}
-        currentTime={currentTime}
-        duration={duration}
-        hasVideo={hasVideo}
-        onSeek={handleSeek}
-      />
+      <details className="space-y-3">
+        <summary className="cursor-pointer text-sm font-medium">查看多轨时间线</summary>
+        <DirectorTimeline
+          actionPlan={currentAsset.action_plan}
+          directorPlan={currentAsset.director_plan}
+          currentTime={currentTime}
+          duration={duration}
+          hasVideo={hasVideo}
+          onSeek={handleSeek}
+        />
+      </details>
     </section>
   );
 }
