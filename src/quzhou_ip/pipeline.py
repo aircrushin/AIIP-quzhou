@@ -371,18 +371,15 @@ def recompose_campaign(
         shutil.copy2(src_audio, dst_audio)
         shutil.copy2(src_srt, dst_srt)
 
-        src_hud = src_plat / f"{key}_hud.png"
+        # Re-render the signature: older batches contain a baked-in card layout.
         dst_hud = dst_plat / f"{key}_hud.png"
-        if src_hud.exists():
-            shutil.copy2(src_hud, dst_hud)
-        else:
-            render_video_hud_overlay(
-                script=script,
-                persona_name=persona["name"],
-                brand_slogan=persona["brand_slogan"],
-                output_png=dst_hud,
-                edge_browser_path=edge_browser,
-            )
+        render_video_hud_overlay(
+            script=script,
+            persona_name=persona["name"],
+            brand_slogan=persona["brand_slogan"],
+            output_png=dst_hud,
+            edge_browser_path=edge_browser,
+        )
 
         duration_sec = _probe_media_duration(dst_audio)
         dst_video = dst_plat / f"{key}_final.mp4"
@@ -450,7 +447,7 @@ def recompose_campaign(
             cover_path=dst_cover,
             resolution=script.resolution,
             duration_sec=duration_sec,
-            mode_note="已复用原批次的口型与配音，升级动态景别、实景 B-Roll、圆角 PiP 及国风闪避配乐",
+            mode_note="已复用原批次的口型与配音，升级动态景别、全幅实景、竖排题签 及国风闪避配乐",
             metadata={
                 "source_campaign": str(src_dir),
                 "raw_lipsync_video": str(dst_raw),

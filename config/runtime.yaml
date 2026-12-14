@@ -126,8 +126,7 @@ video:
     dynamic_camera: true
     broll_enabled: true
     broll_library: "config/broll_library.yaml"
-    pip_enabled: true
-    crossfade_sec: 0.35
+    crossfade_sec: 0.12
     protect_start_sec: 4.5
     protect_end_sec: 5.0
     min_broll_duration_sec: 3.6

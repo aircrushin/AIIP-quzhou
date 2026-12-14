@@ -6,8 +6,8 @@
 
 - **文化人格「衢有礼」（QuYouli）**：与「南孔爷爷」「快乐小鹿」形成矩阵互补，24 岁新中式青年数字推荐官形象——青瓷黛宋韵汉服 + 烂柯山围棋子玉簪 + 开场/收尾标志性「作揖礼」（`config/ip_persona.yaml`）。
 - **同图首尾帧 4 动作无缝动作库**：基于同一张写实母版锚定 `action_zuoyi`（作揖迎客）、`action_explain`（摊掌讲解）、`action_recommend`（侧身引荐）与 `action_idle`（自然待机），由 `action_choreographer.py` 按字幕语义自动编排节拍，消除站桩僵硬感。
-- **双引擎分级数字人驱动（本地零成本 + 商业旗舰）**：默认调用本地 RTX 4060 Ti 8GB + **MuseTalk 1.5** 实时推理口型，面向日常热点快反实现单条视频边际 API 费用 **¥0**；针对重点文旅主推宣传片，可无缝切换商业端到端数字人引擎（如即梦 `Dreamina Avatar 1.5`），通过音频指纹毫秒对轨、无水印裁切与既有 AI 导演编排无损接入同一套 6 端合成管线；并内置 `recompose` 零额度重混剪模式（20 秒内更新配乐、实景画卡与动态景别）。
-- **AI 导演引擎 + 13 组实景 B-Roll 画卡**：`director.py` 解析逐句 SRT 关键词自动切入 13 组 CC BY-SA 4.0 / CC0 实景照片（含水亭门夜景、孔氏南宗家庙、烂柯山围棋、江郎山、廿八都、龙游石窟、三头一掌、炭炉烤饼、常山双柚汁等，溯源见 `assets/broll/CREDITS.md`），竖屏叠加圆角数字人 PiP，横屏左实景右人像。
+- **双引擎分级数字人驱动（本地零成本 + 商业旗舰）**：默认调用本地 RTX 4060 Ti 8GB + **MuseTalk 1.5** 实时推理口型，面向日常热点快反实现单条视频边际 API 费用 **¥0**；针对重点文旅主推宣传片，可无缝切换商业端到端数字人引擎（如即梦 `Dreamina Avatar 1.5`），通过音频指纹毫秒对轨、无水印裁切与既有 AI 导演编排无损接入同一套 6 端合成管线；并内置 `recompose` 零额度重混剪模式（20 秒内更新配乐、全幅实景与动态景别）。
+- **AI 导演引擎 + 24 组实景 B-Roll**：`director.py` 解析逐句 SRT 关键词自动切入 24 组 CC BY-SA 4.0 / CC BY 3.0 / CC0 衢州实景照片（覆盖柯城、衢江、龙游、江山、常山、开化六县市区，含水亭门夜景、孔氏南宗家庙、礼贤门、衢州钟楼、周宣灵王庙、衢州博物馆、衢江暮色、烂柯山围棋、江郎山、清漾村、廿八都、龙游石窟、龙游民居苑、三门源古村、龙洲塔、常山傥溪古桥、开化钱江源、三头一掌、炭炉烤饼、常山双柚汁等，溯源见 `assets/broll/CREDITS.md`），采用《一揖入衢州》的片头题字、全幅实景和竖排地名朱印，小礼与实景交替出镜，同一场景只在首次出场题名。
 - **零成本国风声学设计**：`audio_designer.py` 本地合成五声古筝宋韵配乐（`guofeng_elegant.wav` / `guofeng_upbeat.wav`，按美食/夜游题材自动匹配）与实景入画玉磬轻音（`sfx_broll_chime.wav`），混音链路内置 `-16 LUFS` 广电响度归一化与 FFmpeg `sidechaincompress` 人声侧链闪避。
 - **交互式 Web 运营工坊（`quzhou-ip studio`）**：原生 Python `ThreadingHTTPServer` + 宋韵青瓷金前端界面，支持一键策划出片、历史批次切换、6 端成片预览与文案复制、**点击多轨时间轴（动作轨 / 实景 B-Roll 轨 / 动态景别轨）直达对应画面**、零额度重混剪与 60s 路演样片一键播放。
 
@@ -26,7 +26,7 @@
 
 在项目根目录双击 `启动衢有礼.command`。它在需要时创建虚拟环境、安装项目依赖、构建网页，然后打开 http://127.0.0.1:8765 。保留终端窗口，按 Control+C 停止。首次安装需要联网，需预装 Google Chrome（放在「应用程序」）、FFmpeg、uv 或 Python 3.10+、Node.js 22.12+ 和 pnpm。
 
-- **Mac 默认本地生成**：在「策划出片」直接点「生成本地口型视频」。使用内置模板、系统中文语音 Tingting 和 Wav2Lip GAN 调优版（原版梅尔频谱，25 fps 下口型晚 2 帧 / 80 ms），无需 API Key。可在「本机视频引擎」改选「快速预览（不同步口型）」，或取消本地生成以使用云端。无 libass 时可在 QuickTime 的字幕菜单打开可选字幕轨。
+- **Mac 默认本地生成**：在「策划出片」直接点「生成本地口型视频」。使用内置模板、系统中文语音 Tingting 和 Wav2Lip GAN 调优版（原版梅尔频谱，25 fps 下口型晚 2 帧 / 80 ms），无需 API Key。可在「本机视频引擎」改选「快速预览（不同步口型）」，或取消本地生成以使用云端。默认将中文字幕直接合入画面，不依赖播放器或 libass。
 - **本机口型环境**：需要 Swift 编译器、macOS Vision 与已安装 `onnxruntime`、`opencv-python`、`numpy`、`scipy`、`librosa`、`soundfile` 的 Python。默认使用创建工坊虚拟环境的基础 Python，可在 `config/runtime.yaml` 的 `avatar.wav2lip.python_exe` 指定解释器。新机器需先运行 `python3 -IB quyouli-film/lipsync-test/weights.py wav2lip_gan_96` 下载并校验模型，生成时不自动下载。仅供内部评估，公开使用前请核实 [Wav2Lip 授权](https://github.com/Rudrabha/Wav2Lip#license-and-citation) 和配音授权。
 - **云端模式**：在「API 设置 → 文案服务」搜索服务商，核对接收地址后填写该平台的 API Key，选择或手填支持 JSON 输出的对话模型 ID。可直连 OpenAI、Anthropic、Gemini、DeepSeek、通义千问、Kimi、智谱等，也可使用 OpenRouter。切换服务商会清空文案密钥与模型。配音和视频单独配置，按服务商计费。
 - **模型目录**：工坊从 [models.dev](https://models.dev/api.json) 获取公开元数据，不向目录发送密钥或文案。按需每小时更新，也可手动刷新（30 秒内合并请求）。不可用时保留进程内缓存，首次加载失败则使用 [服务商配置](config/copy_providers.yaml)。目录条目不保证当前账号可用。配置文件可补充 HTTPS 接口地址，默认使用 OpenAI Chat Completions；Anthropic Messages 使用 `protocol: anthropic`。修改配置后重启工坊，勿在文件中填写密钥。

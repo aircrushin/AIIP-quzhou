@@ -13,13 +13,14 @@ from quzhou_ip.engines.action_choreographer import plan_action_sequence, resolve
 from quzhou_ip.engines.audio_designer import ensure_audio_assets, select_bgm_mood
 from quzhou_ip.engines.avatar_engines import compute_subtitle_style
 from quzhou_ip.engines.director import (
+    SubtitleCue,
     build_director_plan,
     build_zoompan_expressions,
     parse_srt,
     plan_broll_inserts,
     plan_camera_beats,
 )
-from quzhou_ip.engines.visual_renderer import compute_broll_layout
+from quzhou_ip.engines.film_layers import caption_track, location_overlay, location_title, portrait_overlay
 from quzhou_ip.engines.tts_engine import (
     build_proportional_srt,
     build_srt_from_minimax_segments,
@@ -227,12 +228,26 @@ def test_broll_fallback_and_layout_safe_zones():
     beats = plan_camera_beats(cues=[], duration_sec=30.0, broll_inserts=inserts)
     assert len(beats) >= 3
 
-    tall = compute_broll_layout(1080, 1920)
-    assert tall["mode"] == "vertical_tall" and tall["pip"] is not None
-    p34 = compute_broll_layout(1080, 1440)
-    assert p34["mode"] == "portrait_34" and p34["pip"] is not None
-    wide = compute_broll_layout(1920, 1080)
-    assert wide["mode"] == "horizontal_split" and wide["pip"] is None
+
+def test_film_layers_keep_picture_and_caption_area_clear(tmp_path: Path):
+    from PIL import Image
+
+    assert location_title('lanke_mountain', '烂柯山 · 世界围棋圣地') == '烂柯棋韵'
+    assert location_title('other', '江郎山 · 世界自然遗产') == '江郎山'
+    for w, h in [(540, 960), (540, 720), (540, 540), (960, 540)]:
+        size = w, h
+        title = portrait_overlay(size, '衢有礼').getbbox()
+        manifest, y = caption_track([SubtitleCue(1, .4, 1.2, '衢州有礼' * 6)], size, 25, tmp_path)
+        assert title and title[3] < y
+        if w > h:
+            assert title[2] < w / 2
+        assert 'duration 0.40000000' in manifest.read_text()
+        with Image.open(tmp_path / 'cap_0.png') as gap, Image.open(tmp_path / 'cap_1.png') as line:
+            assert gap.getbbox() is None and line.getbbox()
+            assert y + line.height <= h * .93
+        layer = location_overlay(size, '烂柯棋韵')
+        assert layer.getpixel((w//2, h//2))[3] < 10
+        assert layer.getpixel((w//2, h-1))[3] > 180
 
 
 def test_action_library_and_choreographer(tmp_path: Path):

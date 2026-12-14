@@ -9,11 +9,12 @@ import uuid
 from pathlib import Path
 from typing import Any, Literal
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 from quzhou_ip.config_loader import load_action_library, load_broll_library, load_persona, load_runtime
-from quzhou_ip.engines.tts_engine import synthesize_voice
+from quzhou_ip.engines.avatar_engines import compose_platform_video
+from quzhou_ip.engines.director import BrollInsert, DirectorPlan
+from quzhou_ip.engines.tts_engine import build_proportional_srt, synthesize_voice
 from quzhou_ip.studio_ai import ServiceError, StudioAI
 
 
@@ -97,16 +98,6 @@ def read_board(directory: Path, script: dict, assets: dict, voice: str) -> dict 
     return dict(revision=0, shots=shots, voice=voice, movie='')
 
 
-def _font(size: int) -> ImageFont.FreeTypeFont:
-    for name in ('/System/Library/Fonts/STHeiti Medium.ttc', 'C:/Windows/Fonts/msyh.ttc',
-                 '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'NotoSansCJK-Regular.ttc'):
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
-            continue
-    raise ServiceError('请安装中文字体 Noto Sans CJK 后再生成分镜。')
-
-
 def _ffmpeg(*args: str, cwd: Path) -> None:
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', *args], cwd=cwd, check=True,
                    capture_output=True, timeout=180)
@@ -114,45 +105,35 @@ def _ffmpeg(*args: str, cwd: Path) -> None:
 
 def render_shot(shot: dict, directory: Path, assets: dict, root: Path, size: tuple[int, int],
                 voice: str, ai: StudioAI | None) -> str:
-    """Compose the real gesture footage over a location still. No lip-sync claim."""
+    """Use the same host / full-frame location cut as the final video, without lip-sync."""
     action = next(a for a in assets['actions'] if a['id'] == shot['action'])
     scene = next(s for s in assets['scenes'] if s['id'] == shot['scene'])
     w, h = size
     text = ' '.join(shot['text'].split())
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         work = Path(tmp)
-        with Image.open(root / scene['url'].removeprefix('/files/')) as image:
-            canvas = ImageOps.fit(image.convert('RGB'), size)
-        draw = ImageDraw.Draw(canvas, 'RGBA')
-        draw.rectangle((0, 0, w, 66), fill=(13, 43, 40, 215))
-        draw.text((22, 32), '衢有礼  /  ' + scene['label'], font=_font(23), fill='white', anchor='lm')
-        font = _font(25)
-        lines = ['']
-        for char in text:
-            if font.getlength(lines[-1] + char) > w - 48:
-                lines.append('')
-            lines[-1] += char
-        bottom = h - 42 - 35 * len(lines)
-        draw.rectangle((0, bottom, w, h), fill=(13, 43, 40, 226))
-        for i, line in enumerate(lines):
-            draw.text((w//2, bottom + 36 + i*35), line, font=font, anchor='mm', fill='white')
-        pw = min(240, (bottom - 106) * 3 // 4) // 6 * 6
-        px, py = w-pw-20, bottom-pw*4//3-20
-        draw.rectangle((px-3, py-3, w-17, bottom-17), fill='#f7f3ea')
-        canvas.save(work / 'scene.png')
         duration = max(3, len(text) / 4.5)
-        audio = ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo']
         if ai:
             config = load_runtime(root)['tts']
             config['minimax_speech'].update(studio_ai=ai, model=ai.speech_model)
             speech = synthesize_voice(text, work, 'line', config, 'minimax_speech', voice)
-            duration, audio = speech.duration_sec, ['-i', str(speech.audio_path)]
-        _ffmpeg('-loop', '1', '-i', 'scene.png', '-stream_loop', '-1', '-i',
-                str(root / action['url'].removeprefix('/files/')), *audio,
-                '-filter_complex', f'[1:v]scale={pw}:{pw*4//3},setsar=1[actor];[0:v][actor]overlay={px}:{py}[v]',
-                '-map', '[v]', '-map', '2:a', '-t', str(duration), '-r', '25', '-c:v', 'libx264',
-                '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '44100', '-ac', '2',
-                '-movflags', '+faststart', 'clip.mp4', cwd=work)
+            duration, audio, srt = speech.duration_sec, speech.audio_path, speech.subtitle_srt_path
+        else:
+            audio, srt = work / 'silence.wav', work / 'line.srt'
+            _ffmpeg('-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', str(duration), str(audio), cwd=work)
+            srt.write_text(build_proportional_srt(text, duration), encoding='utf-8')
+        insert = BrollInsert(
+            item_id=scene['id'], title=scene['label'], badge=scene.get('badge', ''),
+            subtitle=scene['description'], tip='', accent='', motion='zoom_in',
+            media_path=root / scene['url'].removeprefix('/files/'), matched_keyword='手选分镜',
+            start_sec=min(2.2, duration*.4), end_sec=duration,
+        )
+        compose_platform_video(
+            raw_video=root / action['url'].removeprefix('/files/'), audio_path=audio, srt_path=srt,
+            output_video=work / 'clip.mp4', resolution=f'{w}x{h}', duration_sec=duration,
+            video_cfg={'fps': 25, 'cinematic_edit': {'audio_design': {'enabled': False}}},
+            director_plan=DirectorPlan(duration, 25, broll_inserts=[insert]), loop_video=True, root=root,
+        )
         name = uuid.uuid4().hex + '.mp4'
         (work / 'clip.mp4').replace(directory / name)
         return name
