@@ -211,6 +211,21 @@ def _safe_rel_url(path: Path, root: Path) -> str:
     return "/files/" + urllib.parse.quote(rel, safe="/")
 
 
+def trash_campaign(root: Path, cid: str) -> None:
+    output = root / 'output'
+    if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', cid) or output.is_symlink():
+        raise FileNotFoundError
+    source = output / cid
+    pack = source / 'campaign_pack.json'
+    if source.is_symlink() or pack.is_symlink() or not pack.is_file():
+        raise FileNotFoundError
+    trash = output / '.trash'
+    if trash.is_symlink():
+        raise PermissionError
+    trash.mkdir(exist_ok=True)
+    source.rename(trash / f'{cid}_{uuid.uuid4().hex}')
+
+
 def list_campaigns_summary(root: Path = PROJECT_ROOT) -> list[dict[str, Any]]:
     output_root = root / "output"
     if not output_root.exists():
@@ -647,6 +662,23 @@ def create_studio_server(
             if self._serve_web_dist_file(path):
                 return
             self.send_error(HTTPStatus.NOT_FOUND, "Not found")
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            if not self._local_chat_allowed():
+                self._send_json({'error': '仅限本地工坊删除作品'}, 403)
+                return
+            match = re.fullmatch(r'/api/campaigns/([^/]+)', self.path)
+            if not match:
+                self._send_json({'error': '路径无效'}, 404)
+                return
+            try:
+                trash_campaign(root, match[1])
+            except FileNotFoundError:
+                self._send_json({'error': '作品不存在'}, 404)
+            except OSError:
+                self._send_json({'error': '无法移动作品，请检查目录权限'}, 500)
+            else:
+                self._send_json({'deleted': True})
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)

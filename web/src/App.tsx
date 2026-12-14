@@ -407,7 +407,11 @@ export default function App() {
               </nav>
             )}
             {view === 'history' && <CampaignHistory campaigns={overview.campaigns}
-              activeCampaignId={activeCampaign?.campaign_id ?? null} onSelectCampaign={openCampaign} />}
+              activeCampaignId={activeCampaign?.campaign_id ?? null} onSelectCampaign={openCampaign}
+              onDeleted={(id) => {
+                setOverview(prev => prev && { ...prev, campaigns: prev.campaigns.filter(c => c.campaign_id !== id) });
+                setActiveCampaign(prev => prev?.campaign_id === id ? null : prev);
+              }} />}
             {view === 'settings' && <ApiSettings settings={settings} onChange={setSettings} engine={avatarProvider} />}
             {isAssetView(view) && (
               <AssetTabs view={view}>

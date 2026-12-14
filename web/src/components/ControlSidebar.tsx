@@ -344,10 +344,26 @@ export function JobStatus({ activeJob }: { activeJob: StudioJob }) {
 interface HistoryProps {
   campaigns: CampaignSummary[];
   activeCampaignId: string | null;
+  onDeleted: (id: string) => void;
   onSelectCampaign: (campaignId: string) => void;
 }
 
-export function CampaignHistory({ campaigns, activeCampaignId, onSelectCampaign }: HistoryProps) {
+export function CampaignHistory({ campaigns, activeCampaignId, onSelectCampaign, onDeleted }: HistoryProps) {
+  const [deleting, setDeleting] = useState<string | null>(null);
+  async function remove(id: string, title: string) {
+    if (!window.confirm(`删除「${title}」？\n${id}\n作品及其所有平台文件将移至本地回收目录。`)) return;
+    setDeleting(id);
+    try {
+      const response = await fetch(`/api/campaigns/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok || !result.deleted) throw new Error(result.error || '删除失败');
+      onDeleted(id);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : '删除失败，请重试');
+    } finally {
+      setDeleting(null);
+    }
+  }
   const [query, setQuery] = useState('');
 
   const filteredCampaigns = useMemo(() => {
@@ -390,11 +406,12 @@ export function CampaignHistory({ campaigns, activeCampaignId, onSelectCampaign 
           {filteredCampaigns.map((campaign) => {
             const isActive = campaign.campaign_id === activeCampaignId;
             return (
+              <div key={campaign.campaign_id} className="relative min-w-0">
               <button
-                key={campaign.campaign_id}
+                disabled={deleting === campaign.campaign_id}
                 type="button"
                 onClick={() => onSelectCampaign(campaign.campaign_id)}
-                className={`flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-all ${
+                className={`flex h-full w-full flex-col gap-1.5 rounded-xl border p-3 pr-16 text-left transition-all ${
                   isActive
                     ? 'border-foreground/75 bg-accent/70 shadow-xs'
                     : 'border-transparent bg-muted/40 hover:border-border hover:bg-accent/40'
@@ -422,6 +439,13 @@ export function CampaignHistory({ campaigns, activeCampaignId, onSelectCampaign 
                   ) : null}
                 </div>
               </button>
+              <button type="button" disabled={!!deleting}
+                aria-label={`删除作品 ${campaign.topic_title} ${campaign.campaign_id}`}
+                className="absolute right-1 top-1 rounded-lg p-2 text-sm text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                onClick={() => remove(campaign.campaign_id, campaign.topic_title)}>
+                {deleting === campaign.campaign_id ? '删除中' : '删除'}
+              </button>
+              </div>
             );
           })}
         </div>
