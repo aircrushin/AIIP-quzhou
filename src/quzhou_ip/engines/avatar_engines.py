@@ -453,6 +453,25 @@ def _prepare_choreographed_base_video(
     return choreo_path, action_plan
 
 
+def drive_wav2lip(base: Path, voice: VoiceSynthesisResult, raw: Path, avatar_cfg: dict[str, Any]) -> int:
+    """Drive an already choreographed track, including an explicitly approved shot list."""
+    from quzhou_ip.studio_ai import ServiceError
+
+    cfg = avatar_cfg.get('wav2lip') or {}
+    delay = int(cfg.get('delay_frames', 2))
+    python = cfg.get('python_exe') or sys._base_executable
+    worker = PROJECT_ROOT / 'quyouli-film' / 'lipsync-test' / 'drive.py'
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run([
+            str(python), '-IB', str(worker), str(base), str(voice.wav_path),
+            str(raw), str(math.ceil(voice.duration_sec * 25)), str(delay),
+        ], check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ServiceError('Wav2Lip 生成失败，请检查本机推理环境、模型权重和人脸母版，或手动选择快速预览。') from exc
+    return delay
+
+
 class Wav2LipAvatarEngine:
     """Mac 本机调优版：在混剪前按完整配音驱动动作母版。"""
 
@@ -475,10 +494,6 @@ class Wav2LipAvatarEngine:
             raise ServiceError('Wav2Lip 调优版需要 macOS 和 25 fps 母版。')
         if not base_video_path or not base_video_path.is_file():
             raise ServiceError('Wav2Lip 需要真人视频母版，请选择写实版小礼。')
-        cfg = avatar_cfg.get('wav2lip') or {}
-        delay = int(cfg.get('delay_frames', 2))
-        python = cfg.get('python_exe') or sys._base_executable
-        worker = PROJECT_ROOT / 'quyouli-film' / 'lipsync-test' / 'drive.py'
         director = _prepare_director_plan(voice.subtitle_srt_path, voice.duration_sec, video_cfg)
         choreo, actions = _prepare_choreographed_base_video(
             srt_path=voice.subtitle_srt_path, duration_sec=voice.duration_sec,
@@ -486,14 +501,7 @@ class Wav2LipAvatarEngine:
             base_video_path=base_video_path, broll_inserts=director.broll_inserts if director else None,
         )
         raw = output_video.with_name(f'{script.platform}_lipsync_raw.mp4')
-        raw.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            subprocess.run([
-                str(python), '-IB', str(worker), str(choreo or base_video_path), str(voice.wav_path),
-                str(raw), str(math.ceil(voice.duration_sec * 25)), str(delay),
-            ], check=True)
-        except (OSError, subprocess.CalledProcessError) as exc:
-            raise ServiceError('Wav2Lip 生成失败，请检查本机推理环境、模型权重和人脸母版，或手动选择快速预览。') from exc
+        delay = drive_wav2lip(choreo or base_video_path, voice, raw, avatar_cfg)
         _, plan = compose_platform_video(
             raw_video=raw, audio_path=voice.audio_path, srt_path=voice.subtitle_srt_path,
             output_video=output_video, resolution=script.resolution, duration_sec=voice.duration_sec,
