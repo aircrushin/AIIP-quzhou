@@ -18,10 +18,11 @@ if [[ ! -x .venv/bin/quzhou-ip ]]; then
     .venv/bin/python -m pip install -e .
   fi
 fi
+# Finder doesn't load shell profiles. A cached web build still needs the nvm CLI path.
+if [[ -s "$HOME/.nvm/nvm.sh" ]] && { ! command -v codex >/dev/null || ! command -v pnpm >/dev/null; }; then
+  source "$HOME/.nvm/nvm.sh" || print -u2 '未能加载 nvm，将使用系统 PATH。'
+fi
 if [[ ! -f web/dist/index.html ]] || [[ -n $(find web/src web/index.html web/package.json web/pnpm-lock.yaml -newer web/dist/index.html -print -quit) ]]; then
-  if ! command -v pnpm >/dev/null && [[ -s "$HOME/.nvm/nvm.sh" ]]; then
-    source "$HOME/.nvm/nvm.sh"
-  fi
   command -v pnpm >/dev/null || fail '首次构建前请安装 Node.js 22.12+ 和 pnpm。'
   pnpm --dir web install --frozen-lockfile
   pnpm --dir web build
