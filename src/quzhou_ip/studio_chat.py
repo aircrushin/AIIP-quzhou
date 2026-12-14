@@ -10,7 +10,7 @@ import re
 import threading
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator, model_validator
 
 from quzhou_ip import local_harness, studio_skills
 from quzhou_ip.config_loader import load_platforms
@@ -83,10 +83,43 @@ class ChatRequest(_Strict):
         return value
 
 
+class CloudFilm(_Strict):
+    minimax_key: SecretStr = Field(exclude=True, repr=False)
+    region: Literal['cn', 'global'] = 'cn'
+    voice: Literal['warm_bestie', 'gentle_senior', 'soft_girl', 'wise_women'] = 'warm_bestie'
+    speed: float = Field(default=1.0, ge=.8, le=1.2, allow_inf_nan=False)
+    scenes: list[str] = Field(default_factory=list, max_length=3)
+    sync_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    confirmed: Literal[True]
+
+    @field_validator('minimax_key', 'sync_key')
+    @classmethod
+    def valid_key(cls, key: SecretStr | None):
+        if key is not None:
+            value = key.get_secret_value()
+            if not 0 < len(value) <= 2048 or not value.isascii() or not value.isprintable() or ' ' in value:
+                raise ServiceError('请填写有效的云端 API Key。')
+        return key
+
+
 class RenderRequest(_Strict):
     platform: VideoPlatform
     draft: Draft
-    engine: Literal['local_preview', 'wav2lip']
+    engine: Literal['local_preview', 'wav2lip', 'cloud_film']
+    cloud: CloudFilm | None = Field(default=None, exclude=True, repr=False)
+
+    @model_validator(mode='after')
+    def check_cloud(self):
+        if (self.engine == 'cloud_film') != (self.cloud is not None):
+            raise ServiceError('云端精剪需单独配置并确认费用，本地引擎不接受云端配置。')
+        if self.cloud:
+            ids = {shot.scene for shot in self.draft.shots}
+            scenes = self.cloud.scenes
+            if len(scenes) != len(set(scenes)) or not set(scenes) <= ids:
+                raise ServiceError('请选择当前分镜中的不同景点。')
+            if 'quzhou_kaobing' in ids:
+                raise ServiceError('烤饼图库为外地示意图，请先将该镜换为衢州实景。')
+        return self
 
 
 class _Reply(_Strict):

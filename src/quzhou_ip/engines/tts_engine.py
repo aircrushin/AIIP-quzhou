@@ -38,6 +38,10 @@ def _ffprobe_duration(media_path: Path) -> float:
 
 
 def _convert_to_wav_16k(input_audio: Path, output_wav: Path) -> None:
+    _convert_to_pcm(input_audio, output_wav, 16000)
+
+
+def _convert_to_pcm(input_audio: Path, output_wav: Path, rate: int) -> None:
     cmd = [
         "ffmpeg",
         "-y",
@@ -46,7 +50,7 @@ def _convert_to_wav_16k(input_audio: Path, output_wav: Path) -> None:
         "-ac",
         "1",
         "-ar",
-        "16000",
+        str(rate),
         "-c:a",
         "pcm_s16le",
         str(output_wav),
@@ -98,11 +102,33 @@ def build_proportional_srt(text: str, total_duration: float) -> str:
     return "\n".join(blocks)
 
 
+def _matches_reviewed_shot(segments: list[dict[str, Any]], text: str, duration: float) -> bool:
+    """Use cloud timing only when it belongs to the approved line and fits its decoded audio."""
+    previous_end = 0.0
+    parts = []
+    for seg in segments:
+        if not isinstance(seg, dict) or not isinstance(seg.get('text'), str):
+            return False
+        try:
+            start, end = float(seg['time_begin']), float(seg['time_end'])
+        except (KeyError, ValueError, TypeError, OverflowError):
+            return False
+        if not previous_end <= start < end <= duration * 1000:
+            return False
+        previous_end = end
+        parts.append(seg['text'].strip())
+    return ''.join(parts) == text.strip()
+
+
 def build_srt_from_minimax_segments(
     segments: list[dict[str, Any]],
     fallback_text: str,
     total_duration: float,
+    *,
+    reviewed_shot: bool = False,
 ) -> str:
+    if reviewed_shot and not _matches_reviewed_shot(segments, fallback_text, total_duration):
+        segments = [dict(text=fallback_text, time_begin=0, time_end=total_duration * 1000)]
     blocks: list[str] = []
     idx = 1
     for seg in segments:
@@ -332,9 +358,10 @@ def synthesize_voice(
             mp3_path=mp3_path,
             voice_override=voice_override,
         )
-        _convert_to_wav_16k(mp3_path, wav_path)
-        duration = _ffprobe_duration(mp3_path)
-        srt_content = build_srt_from_minimax_segments(segments, text, duration)
+        _convert_to_pcm(mp3_path, wav_path, mm_cfg.get("pcm_rate", 16000))
+        duration = _ffprobe_duration(wav_path)
+        srt_content = build_srt_from_minimax_segments(segments, text, duration,
+                                                       reviewed_shot=mm_cfg.get('reviewed_shot', False))
         srt_path.write_text(srt_content, encoding="utf-8")
         return VoiceSynthesisResult(
             provider="minimax_speech",

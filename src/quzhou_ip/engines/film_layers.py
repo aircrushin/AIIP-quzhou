@@ -101,16 +101,20 @@ def location_title(item_id: str, title: str) -> str:
     # Long catalogue names and marketing suffixes are not on-screen copy.
     names = {
         'lanke_mountain': '烂柯棋韵', 'shuitingmen_gate': '水亭门', 'shuitingmen_lanterns': '水亭夜色',
-        'quzhou_kaobing': '衢州烤饼', 'xianla_braised': '三头一掌', 'qujiang_dusk': '衢江暮色',
+        'quzhou_kaobing': '烧饼示意', 'xianla_braised': '三头一掌', 'qujiang_dusk': '衢江暮色',
         'sanmenyuan_village': '三门源古村', 'longyou_longzhou_pagoda': '龙洲塔',
         'qingyang_village': '清漾村', 'changshan_tangxi_bridge': '傥溪古桥', 'qianjiangyuan_park': '钱江源',
     }
     return names.get(item_id, title.split('·')[0].strip()[:7])
 
 
-def location_overlay(size: tuple[int, int], label: str) -> Image.Image:
+def location_overlay(size: tuple[int, int], label: str, notice: str = '') -> Image.Image:
     w, h = size
     layer = film_shade(size, host=False, title=bool(label))
+    if notice:
+        draw = ImageDraw.Draw(layer)
+        draw.text((w*.94, h*.085), notice, font=_font('sans', round(min(w,h)*.033)),
+                  fill='#fff5de', stroke_fill='#12211d', stroke_width=2, anchor='rm')
     if not label:
         return layer
     text = Image.new('RGBA', size)

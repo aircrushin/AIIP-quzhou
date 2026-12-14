@@ -179,7 +179,14 @@ def _compose_cinematic_video(
         seen[ins.item_id] = repeat + 1
         label = '' if repeat else location_title(ins.item_id, ins.title)
         layer = aux_dir / f'scene_{idx}.png'
-        location_overlay(size, label).save(layer)
+        notices = []
+        if ins.item_id == 'shuitingmen_lanterns':
+            notices.append('2017 年元宵灯会影像')
+        if ins.item_id == 'quzhou_kaobing':
+            notices.append('外地烧饼示意 · 非衢州实拍')
+        if ins.media_path.name.startswith('cloud_scene_'):
+            notices.append('AI 动态演绎')
+        location_overlay(size, label, ' · '.join(notices)).save(layer)
         dur = ins.duration_sec
         if ins.media_path.suffix.lower() in video_ext:
             input_args.extend(['-stream_loop', '-1', '-t', f'{dur:.4f}'])

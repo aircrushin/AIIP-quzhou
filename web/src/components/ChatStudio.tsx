@@ -1,3 +1,4 @@
+import { CloudFilmOptions } from './CloudFilmOptions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
@@ -655,7 +656,7 @@ export function ChatStudio({
             </button>
 
             {openMenu === 'export' && (
-              <div className="absolute top-9 right-0 z-50 w-76 space-y-3 rounded-xl border border-border bg-popover p-4 text-xs text-popover-foreground shadow-xl">
+              <div className="absolute top-9 right-0 z-50 max-h-[calc(100dvh-7rem)] w-84 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-xs text-popover-foreground shadow-xl">
                 <div className="flex items-center justify-between border-b border-border pb-2.5">
                   <span className="text-[13px] font-semibold text-foreground">导出衢有礼短片</span>
                   <button
@@ -670,7 +671,7 @@ export function ChatStudio({
 
                 {!draft ? (
                   <p className="leading-relaxed text-muted-foreground">
-                    先在左侧对话区告诉小礼想拍哪一站，或在画布选择一条方向起稿，生成分镜后即可一键本机出片。
+                    先在左侧对话区告诉小礼想拍哪一站，或在画布选择一条方向起稿，生成分镜后即可选择本机或云端出片。
                   </p>
                 ) : (
                   <>
@@ -699,7 +700,7 @@ export function ChatStudio({
                     </label>
 
                     <label className="block space-y-1">
-                      <span className="text-[11px] font-medium text-muted-foreground">本机出片引擎（Mac 中文配音）</span>
+                      <span className="text-[11px] font-medium text-muted-foreground">出片引擎</span>
                       <select
                         aria-label="出片引擎"
                         disabled={disabled}
@@ -708,6 +709,7 @@ export function ChatStudio({
                         className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-[12.5px] text-foreground outline-none focus:border-foreground"
                       >
                         <option value="local_preview">有声预览 · 不同步口型</option>
+                        <option value="cloud_film" disabled={!macos}>云端精剪 · MiniMax 高清配音</option>
                         <option value="wav2lip">Wav2Lip · 内部评估</option>
                       </select>
                     </label>
@@ -724,24 +726,34 @@ export function ChatStudio({
                       </p>
                     )}
 
-                    <p className="text-[11px] leading-5 text-muted-foreground">
-                      {!macos
-                        ? '请在 Mac 上打开工坊以生成视频。'
-                        : `${engine === 'wav2lip' ? '口型版仅供非商业内部评估。' : ''}确认后在本机渲染，不调用云端。成片会进入工坊历史。`}
-                    </p>
+                    {engine === 'cloud_film' && macos ? (
+                      <CloudFilmOptions draft={draft} assets={assets} disabled={disabled || !!issue}
+                        onSubmit={cloud => {
+                          setOpenMenu(null);
+                          onRender({ draft: cleanDraft(draft), platform, engine: 'cloud_film', cloud });
+                        }} />
+                    ) : (
+                      <>
+                        <p className="text-[11px] leading-5 text-muted-foreground">
+                          {!macos
+                            ? '请在 Mac 上打开工坊以生成视频。'
+                            : `${engine === 'wav2lip' ? '口型版仅供非商业内部评估。' : ''}确认后在本机渲染，不调用云端。成片会进入工坊历史。`}
+                        </p>
 
-                    <button
-                      type="button"
-                      disabled={!macos || !!issue || disabled}
-                      onClick={() => {
-                        setOpenMenu(null);
-                        onRender({ draft: cleanDraft(draft), platform, engine });
-                      }}
-                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-[12.5px] font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      <Clapperboard className="size-3.5" />
-                      {busy ? '任务进行中…' : engine === 'wav2lip' ? '确认生成口型视频' : '确认生成有声预览'}
-                    </button>
+                        <button
+                          type="button"
+                          disabled={!macos || !!issue || disabled}
+                          onClick={() => {
+                            setOpenMenu(null);
+                            if (engine !== 'cloud_film') onRender({ draft: cleanDraft(draft), platform, engine });
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-[12.5px] font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          <Clapperboard className="size-3.5" />
+                          {busy ? '任务进行中…' : engine === 'wav2lip' ? '确认生成口型视频' : '确认生成有声预览'}
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </div>

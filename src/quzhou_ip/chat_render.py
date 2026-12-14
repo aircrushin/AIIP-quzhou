@@ -1,4 +1,4 @@
-"""Render a reviewed draft without re-prompting, re-matching scenes, or using cloud TTS."""
+"""Render a reviewed draft without re-prompting or re-matching approved scenes."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -15,6 +15,7 @@ import wave
 
 from quzhou_ip.config_loader import (load_action_library, load_broll_library, load_persona,
                                     load_platforms, load_runtime)
+from quzhou_ip.engines import cloud_lipsync, cloud_video
 from quzhou_ip.engines.action_choreographer import ActionBeat, ActionChoreographyPlan, resolve_action_clips
 from quzhou_ip.engines.avatar_engines import compose_platform_video, drive_wav2lip
 from quzhou_ip.engines.director import BrollInsert, DirectorPlan, parse_srt, plan_camera_beats
@@ -24,33 +25,36 @@ from quzhou_ip.models import AvatarRenderResult, CampaignPack, PlatformScript, V
 from quzhou_ip.pipeline import _render_dashboard_html, resolve_portrait_path
 from quzhou_ip.publishers.manifest import export_publish_bundles
 from quzhou_ip.storyboard import library
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.studio_ai import ServiceError, StudioAI
 from quzhou_ip.studio_chat import RenderRequest, frame_ratio
 
 Progress = Callable[[str], None]
 
 
-def _voice(req: RenderRequest, folder: Path, progress: Progress) -> tuple[VoiceSynthesisResult, list[float]]:
+def _voice(req: RenderRequest, folder: Path, progress: Progress, tts: dict) -> tuple[VoiceSynthesisResult, list[float]]:
     wav = folder / f'{req.platform}_voice.wav'
     srt = wav.with_suffix('.srt')
     boundaries = [0.0]
     blocks = []
+    rate = 44100 if req.cloud else 16000
+    provider = 'minimax_speech' if req.cloud else 'macos_say'
+    voice_id = req.cloud.voice if req.cloud else None
     with TemporaryDirectory(dir=folder) as tmp, wave.open(str(wav), 'wb') as track:
-        track.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+        track.setparams((1, 2, rate, 0, 'NONE', 'not compressed'))
         for i, shot in enumerate(req.draft.shots):
             progress(f'小礼配音 · 第 {i+1}/{len(req.draft.shots)} 镜')
-            voice = synthesize_voice(shot.text, Path(tmp), 'line', {}, 'macos_say')
+            voice = synthesize_voice(shot.text, Path(tmp), 'line', tts, provider, voice_id)
             with wave.open(str(voice.wav_path), 'rb') as part:
-                if part.getparams()[:3] != (1, 2, 16000) or not 0 < part.getnframes() <= 16000 * 40:
+                if part.getparams()[:3] != (1, 2, rate) or not 0 < part.getnframes() <= rate * 40:
                     raise ServiceError('语音长度或格式异常，请缩短台词。')
                 track.writeframes(part.readframes(part.getnframes()))
             start = boundaries[-1]
-            boundaries.append(track.getnframes() / 16000)
+            boundaries.append(track.getnframes() / rate)
             for cue in parse_srt(voice.subtitle_srt_path):
                 begin, end = _format_srt_ts(start + cue.start_sec), _format_srt_ts(start + cue.end_sec)
                 blocks.append(f'{len(blocks)+1}\n{begin} --> {end}\n{cue.text}\n')
     srt.write_text('\n'.join(blocks), encoding='utf-8')
-    return VoiceSynthesisResult(provider='macos_say', audio_path=wav, wav_path=wav,
+    return VoiceSynthesisResult(provider=provider, audio_path=wav, wav_path=wav,
                                 subtitle_srt_path=srt, duration_sec=boundaries[-1]), boundaries
 
 
@@ -65,6 +69,13 @@ def _timeline(req: RenderRequest, boundaries: list[float], srt: Path, root: Path
                                         end-start, 'approved_storyboard'))
         # Give the host screen time before each location card, especially on the greeting.
         enter = start + min((end-start) * 0.35, 2.2 if not start else 1.2)
+        if req.cloud:
+            # Give a new location a continuous establishing shot instead of a host flash every line.
+            previous = director.broll_inserts[-1] if director.broll_inserts else None
+            if previous and previous.item_id != shot.scene and end < boundaries[-1]:
+                enter = start
+            elif previous:
+                enter = start + min(1.8, (end-start)*.45)
         director.broll_inserts.append(BrollInsert(
             item_id=shot.scene, title=item['title'], badge=item.get('badge', '衢州实景'),
             subtitle=item['subtitle'], tip=item.get('tip', ''), accent=item.get('accent', '#E2B466'),
@@ -90,7 +101,7 @@ def _assemble(actions: ActionChoreographyPlan, dest: Path) -> None:
 
 def render(req: RenderRequest, root: Path, progress: Progress) -> dict:
     if sys.platform != 'darwin':
-        raise ServiceError('对话出片目前使用 Mac 系统中文配音，请在 Mac 运行工坊。')
+        raise ServiceError('短片合成目前仅支持 macOS，请在 Mac 运行工坊。')
     req.draft.check_assets(library(root))
     now = datetime.now()
     cid = f"{now:%Y%m%d_%H%M%S}_chat_{uuid.uuid4().hex[:8]}"
@@ -98,8 +109,11 @@ def render(req: RenderRequest, root: Path, progress: Progress) -> dict:
     directory.mkdir(parents=True, exist_ok=False)
     try:
         _render_into(req, root, directory, now, progress)
-    except Exception:
+    except Exception as exc:
         shutil.rmtree(directory, ignore_errors=True)
+        if req.cloud:
+            reason = str(exc) if isinstance(exc, ServiceError) else '请检查本机合成环境与云端任务。'
+            raise ServiceError(reason + ' 已提交的请求可能已计费，重试前请核对账单。') from None
         raise
     return {'campaign_id': cid, 'platform': req.platform}
 
@@ -109,7 +123,15 @@ def _render_into(req: RenderRequest, root: Path, directory: Path, now: datetime,
     folder = directory / 'media' / key
     folder.mkdir(parents=True)
     runtime, persona, p = load_runtime(root), load_persona(root), load_platforms(root)[key]
-    voice, boundaries = _voice(req, folder, progress)
+    if req.cloud:
+        cfg = StudioAI(copy_provider='template', region=req.cloud.region, minimax_key=req.cloud.minimax_key,
+                       video_model='MiniMax-Hailuo-2.3')
+        tts = {'minimax_speech': dict(runtime['tts']['minimax_speech'], studio_ai=cfg, pcm_rate=44100,
+                                      sample_rate=44100, speed=req.cloud.speed, model='speech-2.8-hd',
+                                      reviewed_shot=True)}
+    else:
+        tts = {}
+    voice, boundaries = _voice(req, folder, progress, tts)
     actions, director = _timeline(req, boundaries, voice.subtitle_srt_path, root)
     spoken = ''.join(s.text for s in draft.shots)
     script = PlatformScript(
@@ -121,6 +143,10 @@ def _render_into(req: RenderRequest, root: Path, directory: Path, now: datetime,
         storyboard=[dict(segment=f'第 {i+1} 镜', visual=beat.label, broll=ins.title)
                     for i, (beat, ins) in enumerate(zip(actions.beats, director.broll_inserts))])
     note = ('Wav2Lip 口型版，仅供内部非商业评估' if req.engine == 'wav2lip' else '本机有声预览，不同步口型')
+    if req.cloud:
+        note = 'MiniMax 高清配音 · ' + ('Sync 云端口型' if req.cloud.sync_key else '画外音，不同步口型')
+        if req.cloud.scenes:
+            note += f' · 海螺 AI 动态演绎 {len(req.cloud.scenes)} 处，请核对地标与署名'
     pack = CampaignPack(campaign_id=directory.name, created_at=now.isoformat(timespec='seconds'),
                         topic_id='chat', topic_title=draft.title, persona_name=persona['name'],
                         brand_slogan=persona['brand_slogan'], scripts={key: script},
@@ -140,6 +166,21 @@ def _render_into(req: RenderRequest, root: Path, directory: Path, now: datetime,
         driven = folder / f'{key}_lipsync_raw.mp4'
         drive_wav2lip(raw, voice, driven, runtime['avatar'])
         raw = driven
+    if req.cloud:
+        for index, scene in enumerate(req.cloud.scenes, 1):
+            shots = [ins for ins in director.broll_inserts if ins.item_id == scene]
+            source = shots[0].media_path
+            assert source is not None
+            progress(f'海螺动态景点 {index}/{len(req.cloud.scenes)} · {shots[0].title}')
+            clip = folder / f'cloud_scene_{index}.mp4'
+            cloud_video.generate_clip('minimax', cfg, source, '', clip, landscape=True)
+            for ins in shots:
+                ins.media_path = clip
+        if req.cloud.sync_key:
+            progress('Sync · 同步小礼口型')
+            driven = folder / f'{key}_lipsync_raw.mp4'
+            cloud_lipsync.synchronize(raw, voice.wav_path, driven, req.cloud.sync_key, voice.duration_sec)
+            raw = driven
     progress('混合实景、字幕、配乐和人声')
     compose_platform_video(raw_video=raw, audio_path=voice.wav_path, srt_path=voice.subtitle_srt_path,
                            output_video=movie, resolution=script.resolution, duration_sec=voice.duration_sec,

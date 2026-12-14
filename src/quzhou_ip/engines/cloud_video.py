@@ -41,12 +41,16 @@ def _portrait(path: Path) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def generate_clip(provider: str, cfg: StudioAI, portrait: Path, title: str, output: Path) -> None:
+def generate_clip(provider: str, cfg: StudioAI, portrait: Path, title: str, output: Path, *,
+                  landscape: bool = False) -> None:
     name = PROVIDERS[provider]
     image = _portrait(portrait)
     uri = 'data:image/jpeg;base64,' + image
     prompt = ('保持首帧人物的五官、衣着和背景。衢州文旅推荐官面向镜头，微笑作揖，'
               '自然眨眼，缓慢抬手引荐，回到起始姿态。固定机位，不添加文字。主题：' + title[:120])
+    if landscape:
+        prompt = ('衢州文旅纪录片，严格保持首帧的地形、建筑轮廓、招牌文字和光线，单镜头平稳缓推。'
+                  '仅让已有的树叶、水面、行人自然微动，不添加人物、建筑、烟花、字幕或标志。')
     mm = cfg.minimax_host + '/v1'
 
     def request(url: str, payload: dict | None = None, **params: str) -> dict[str, Any]:

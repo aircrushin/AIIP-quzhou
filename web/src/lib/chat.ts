@@ -10,7 +10,14 @@ export type AgentModelCatalog = Record<OnlinePlanner, AgentModelOption[]>;
 export type AgentModels = Record<OnlinePlanner, string>;
 export type AgentSessions = Record<OnlinePlanner, string>;
 export type ChatDraft = { title: string; shots: ShotEdit[] };
-export type ChatRender = { draft: ChatDraft; platform: string; engine: 'local_preview' | 'wav2lip' };
+export type CloudFilm = {
+  minimax_key: string; region: 'cn' | 'global'; voice: string; speed: number;
+  scenes: string[]; sync_key?: string; confirmed: true;
+};
+export type ChatRender = { draft: ChatDraft; platform: string } & (
+  | { engine: 'local_preview' | 'wav2lip'; cloud?: never }
+  | { engine: 'cloud_film'; cloud: CloudFilm }
+);
 export type HarnessEventKind = 'input' | 'session' | 'thinking' | 'text' | 'tool_use' | 'tool_result' | 'usage' | 'output' | 'stderr' | 'raw';
 export type HarnessEvent = {
   id: string;
