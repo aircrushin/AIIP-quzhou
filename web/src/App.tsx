@@ -437,7 +437,7 @@ export default function App() {
               campaign={activeCampaign} activePlatform={activePlatform} onSelectPlatform={setActivePlatform}
               showcaseActive={view === 'showcase'} showcaseUrl={overview.capabilities.showcase_url}
               onExitShowcase={() => { window.location.hash = 'history'; }}
-              onRecompose={handleRecompose} isJobRunning={isJobRunning}
+              onRecompose={handleRecompose} isJobRunning={isJobRunning} token={settings.token.trim()}
             />}
           </>}
         </main>

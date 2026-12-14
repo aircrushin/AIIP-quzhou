@@ -365,6 +365,7 @@ def create_studio_server(
     studio_token = os.getenv("QUZHOU_STUDIO_TOKEN", "").strip()
     chat_enabled = os.getenv('QUZHOU_LOCAL_CHAT', '1') == '1'
     chat_slot = threading.Lock()
+    video_cut_slot = threading.Lock()
 
     class StudioHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
@@ -686,6 +687,12 @@ def create_studio_server(
                 self._local_chat(parsed.path)
                 return
             length = int(self.headers.get("Content-Length", "0") or 0)
+            if parsed.path == '/api/video-cut' and (
+                not 0 < length <= 4096 or self.headers.get_content_type() != 'application/json'
+                or self.headers.get('Sec-Fetch-Site', 'same-origin') not in ('same-origin', 'none')
+            ):
+                self._send_json({'error': '剪切请求格式无效。'}, HTTPStatus.BAD_REQUEST)
+                return
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 payload = json.loads(raw.decode("utf-8")) if raw else {}
@@ -693,6 +700,26 @@ def create_studio_server(
                 self._send_json({"error": "Invalid JSON"}, status=HTTPStatus.BAD_REQUEST)
                 return
 
+            if parsed.path == '/api/video-cut':
+                from quzhou_ip.video_cut import export_cut
+
+                if not isinstance(payload, dict) or not self._is_authorized(payload):
+                    self._send_json({'error': '请检查工坊生成口令。'}, HTTPStatus.UNAUTHORIZED)
+                    return
+                if not video_cut_slot.acquire(blocking=False):
+                    self._send_json({'error': '本机正在导出另一个剪切版，请稍后再试。'}, HTTPStatus.CONFLICT)
+                    return
+                try:
+                    movie = export_cut(root, payload)
+                except ValueError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
+                except RuntimeError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                else:
+                    self._send_json({'url': _safe_rel_url(movie, root)})
+                finally:
+                    video_cut_slot.release()
+                return
             if parsed.path == '/api/storyboard':
                 if not isinstance(payload, dict) or not self._is_authorized(payload):
                     self._send_json({'error': '需要有效的生成口令'}, status=HTTPStatus.UNAUTHORIZED)

@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { VideoCut } from '@/components/VideoCut';
 import { DirectorTimeline } from '@/components/DirectorTimeline';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,7 @@ interface ReviewStageProps {
   onExitShowcase: () => void;
   onRecompose: (redriveAvatar: boolean) => void;
   isJobRunning: boolean;
+  token: string;
 }
 
 export function ReviewStage({
@@ -50,7 +52,9 @@ export function ReviewStage({
   onExitShowcase,
   onRecompose,
   isJobRunning,
+  token,
 }: ReviewStageProps) {
+  const [cutting, setCutting] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -173,6 +177,9 @@ export function ReviewStage({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {hasVideo && <Button size="sm" aria-expanded={cutting} onClick={() => setCutting(!cutting)}>
+                {cutting ? '收起剪切' : '裁剪与分割'}
+              </Button>}
               {hasVideo && <a href={currentAsset.video_url} download={`${campaign.campaign_id}_${activePlatform}.mp4`}
                 className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2">下载视频</a>}
               {campaign.topic_id !== 'chat' && <>
@@ -251,8 +258,8 @@ export function ReviewStage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(300px,420px)_minmax(0,1fr)]">
-            <div className="flex h-[clamp(380px,65vh,540px)] items-center justify-center overflow-hidden rounded-xl border bg-neutral-950">
+          <div className={cutting && hasVideo ? 'flex min-w-0 flex-col gap-3' : 'grid grid-cols-1 gap-5 xl:grid-cols-[minmax(300px,420px)_minmax(0,1fr)]'}>
+            <div className={`flex ${cutting && hasVideo ? 'h-[38vh]' : 'h-[clamp(380px,65vh,540px)]'} items-center justify-center overflow-hidden rounded-xl border bg-neutral-950`}>
               {hasVideo ? (
                 <video
                   ref={videoRef}
@@ -283,7 +290,12 @@ export function ReviewStage({
               )}
             </div>
 
-            <div className="flex min-w-0 flex-col gap-4">
+            {cutting && hasVideo && (Number.isFinite(duration) && duration >= 0.2 ? (
+              <VideoCut key={`${currentAsset.video_url}:${duration}`} videoRef={videoRef}
+                campaign={campaign.campaign_id} platform={activePlatform} token={token}
+                duration={Math.round(duration * 1000)} />
+            ) : <p role="status">需要加载至少 0.2 秒的可播放视频。</p>)}
+            <div className={cutting && hasVideo ? 'hidden' : 'flex min-w-0 flex-col gap-4'}>
               <Card className="flex-1">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base leading-snug">{script.title}</CardTitle>
