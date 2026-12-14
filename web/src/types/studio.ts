@@ -6,6 +6,11 @@ export interface PersonaInfo {
 }
 
 export interface CapabilitiesInfo {
+  local_chat?: boolean;
+  chat_preview?: boolean;
+  chat_stream?: boolean;
+  chat_workspace?: boolean;
+  workspace_name?: string;
   macos?: boolean;
   macos_provider?: 'wav2lip' | 'local_preview';
   musetalk_ready: boolean;
@@ -96,6 +101,7 @@ export interface PlatformAsset {
 }
 
 export interface CampaignDetail {
+  render_note?: string;
   campaign_id: string;
   topic_id: string;
   topic_title: string;
@@ -108,7 +114,7 @@ export interface CampaignDetail {
 
 export interface StudioJob {
   job_id: string;
-  kind: 'generate' | 'recompose' | 'board';
+  kind: 'generate' | 'recompose' | 'board' | 'chat';
   status: 'running' | 'completed' | 'failed';
   created_at: number;
   elapsed_sec?: number;

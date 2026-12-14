@@ -56,6 +56,140 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+import { parseSseFrame, type AgentModelCatalog, type AgentTrace, type ChatRender, type Connections, type HarnessEvent, type ModelPreview, type Reply, type planPayload } from '@/lib/chat';
+
+export class ChatStreamError extends Error {
+  trace?: AgentTrace;
+  constructor(message: string, trace?: AgentTrace) {
+    super(message);
+    this.name = 'ChatStreamError';
+    this.trace = trace;
+  }
+}
+
+function chatTimeoutMs(action: 'status' | 'models' | 'preview' | 'plan' | 'render', payload: object): number {
+  if (action !== 'plan') return 18_000;
+  const mode = (payload as { mode?: unknown }).mode;
+  return typeof mode === 'string' && mode !== 'sandbox' ? 315_000 : 135_000;
+}
+
+function chatRequest<T>(action: 'status' | 'models' | 'preview' | 'plan' | 'render', payload: object, token: string, reviewed?: string) {
+  return requestJson<T>(`/local/chat/${action}`, {
+    method: 'POST', redirect: 'error', mode: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }),
+      ...(reviewed && { 'X-Studio-Reviewed': reviewed }),
+    },
+    body: JSON.stringify(payload), signal: AbortSignal.timeout(chatTimeoutMs(action, payload)),
+  });
+}
+
+export const checkPlanners = (token: string) => chatRequest<Connections>('status', {}, token);
+export const fetchPlannerModels = (token: string) => chatRequest<AgentModelCatalog>('models', {}, token);
+export const previewShots = (payload: ReturnType<typeof planPayload>, token: string) => chatRequest<ModelPreview>('preview', payload, token);
+export const planShots = (payload: ReturnType<typeof planPayload>, token: string, reviewed?: string) => chatRequest<Reply>('plan', payload, token, reviewed);
+export const renderChat = (payload: ChatRender, token: string) => chatRequest<StudioJob>('render', payload, token);
+
+export async function streamShots(
+  payload: ReturnType<typeof planPayload>,
+  token: string,
+  reviewed: string | undefined,
+  onEvent: (event: HarnessEvent) => void,
+  signal?: AbortSignal,
+): Promise<Reply> {
+  const mode = (payload as { mode?: string }).mode;
+  const workspaceMode = Boolean(mode && mode !== 'sandbox');
+  const timeout = AbortSignal.timeout(workspaceMode ? 315_000 : 135_000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let response: Response;
+  try {
+    response = await fetch('/local/chat/stream', {
+      method: 'POST',
+      redirect: 'error',
+      mode: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(token && { 'X-Studio-Token': token }),
+        ...(reviewed && { 'X-Studio-Reviewed': reviewed }),
+      },
+      body: JSON.stringify(payload),
+      signal: combined,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw new ChatStreamError('已停止本次模型调用。');
+    if (error instanceof StudioOfflineError) throw error;
+    throw new StudioOfflineError();
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!response.ok || !contentType.includes('text/event-stream')) {
+    const raw = await response.text().catch(() => '');
+    let parsed: unknown = null;
+    if (raw) {
+      try { parsed = JSON.parse(raw) as unknown; } catch { parsed = null; }
+    }
+    const looksHtml = contentType.includes('text/html') || raw.trimStart().startsWith('<');
+    if (responseMeansOffline(response.status, parsed, looksHtml)) {
+      throw new StudioOfflineError(offlineMessageFromPayload(parsed) ?? STUDIO_OFFLINE_MESSAGE);
+    }
+    const message =
+      parsed && typeof parsed === 'object' && typeof (parsed as { error?: unknown }).error === 'string'
+        ? (parsed as { error: string }).error
+        : `请求失败 (${response.status})`;
+    throw new Error(message);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('浏览器不支持流式响应读取。');
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalReply: Reply | null = null;
+  let streamErr: ChatStreamError | null = null;
+
+  const handleFrame = (frame: string) => {
+    const parsed = parseSseFrame(frame);
+    if (!parsed) return;
+    if (parsed.event === 'trace' && parsed.data && typeof parsed.data === 'object') {
+      onEvent(parsed.data as HarnessEvent);
+    } else if (parsed.event === 'done' && parsed.data && typeof parsed.data === 'object') {
+      finalReply = parsed.data as Reply;
+    } else if (parsed.event === 'error' && parsed.data && typeof parsed.data === 'object') {
+      const obj = parsed.data as { error?: unknown; trace?: AgentTrace };
+      streamErr = new ChatStreamError(
+        typeof obj.error === 'string' ? obj.error : '模型未能完成编排。',
+        obj.trace,
+      );
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sep = buffer.indexOf('\n\n');
+      while (sep !== -1) {
+        handleFrame(buffer.slice(0, sep));
+        buffer = buffer.slice(sep + 2);
+        sep = buffer.indexOf('\n\n');
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) handleFrame(buffer);
+  } catch (error) {
+    if (signal?.aborted) throw new ChatStreamError('已停止本次模型调用。');
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (streamErr) throw streamErr;
+  if (!finalReply) throw new Error('模型流式响应提前中断，未收到结果。');
+  return finalReply;
+}
+
 export interface CopyProvider {
   id: string;
   name: string;
