@@ -16,6 +16,7 @@ from quzhou_ip.config_loader import (
     load_platforms,
     load_runtime,
 )
+from quzhou_ip.marketing import marketing_brief
 from quzhou_ip.studio_ai import StudioAI, rewrite
 from quzhou_ip.models import CampaignPack, PlatformScript, SpotInfo, TopicInfo
 
@@ -355,6 +356,7 @@ def _maybe_polish_with_llm(
         f"你是衢州文旅AI数字人「{persona['name']}」的资深新媒体主编。"
         f"请围绕选题「{topic.title}（{topic.category}）」润色以下多平台口播稿，"
         "避免套话重复，保持「南孔圣地·衢州有礼」调性与真实地名美食，不要虚构政策。"
+        f"{marketing_brief(pack.scripts)}"
         f"输入JSON：{pack.model_dump_json(ensure_ascii=False)}。"
         "只输出JSON对象，键为平台名，值为包含 title 和 spoken_script 的对象。"
     )

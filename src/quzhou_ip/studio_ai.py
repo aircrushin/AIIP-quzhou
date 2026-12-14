@@ -9,6 +9,7 @@ import httpx
 from pydantic import BaseModel, Field, ConfigDict, SecretStr, ValidationError
 
 from quzhou_ip.copy_catalog import PINNED, catalog, public_destination
+from quzhou_ip.marketing import marketing_brief
 from quzhou_ip.models import CampaignPack
 
 
@@ -118,6 +119,7 @@ def rewrite(pack: CampaignPack, cfg: StudioAI, persona: dict | None = None) -> C
         '主题与原有篇幅，不编造政策、价格或活动。每个平台都要返回，严格保持输入 JSON 键名与结构，值是非空文本。'
         f'{character}主题：{pack.topic_title}。要求：{pack.compliance_notes}。草稿：{json.dumps(drafts, ensure_ascii=False)}'
     )
+        f'{marketing_brief(pack.scripts)}'
     try:
         text = _complete(cfg, prompt + '\n只返回 JSON 对象，不要解释或 Markdown 标记。')
         if not isinstance(text, str):
