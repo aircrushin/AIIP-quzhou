@@ -21,15 +21,13 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { AgentTracePanel } from '@/components/AgentTracePanel';
 import { ChatCanvas } from '@/components/ChatCanvas';
 import { ChatTimeline } from '@/components/ChatTimeline';
 import { Button } from '@/components/ui/button';
-import { ChatStreamError, checkPlanners, fetchPlannerModels, planShots, previewShots, streamShots } from '@/lib/api';
+import { checkPlanners, fetchPlannerModels, planShots, previewShots, streamShots } from '@/lib/api';
 import {
   agentModes,
   applyReply,
-  applyTraceEvent,
   CHAT_KEY,
   cleanDraft,
   compactTraceForStorage,
@@ -49,11 +47,9 @@ import {
   type AgentMode,
   type AgentModelCatalog,
   type AgentModels,
-  type AgentTrace,
   type ChatRender,
   type ChatState,
   type Connections,
-  type HarnessEvent,
   type ModelPreview,
   type OnlinePlanner,
   type Planner,
@@ -137,8 +133,7 @@ export function ChatStudio({
   const [scope, setScope] = useState(defaultContext);
   const [preview, setPreview] = useState<{ request: string; data: ModelPreview } | null>(null);
   const [pending, setPending] = useState<'check' | 'preview' | 'message' | null>(null);
-  const [liveRun, setLiveRun] = useState<{ provider: Exclude<Planner, 'local'>; mode: AgentMode; message: string; events: HarnessEvent[] } | null>(null);
-  const [failedTrace, setFailedTrace] = useState<{ provider: Exclude<Planner, 'local'>; trace: AgentTrace } | null>(null);
+  const [liveRun, setLiveRun] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   // ChatCut workspace interactive UI state
@@ -158,7 +153,6 @@ export function ChatStudio({
   const logRef = useRef<HTMLDivElement>(null);
   const previewTitleRef = useRef<HTMLHeadingElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const liveEventsRef = useRef<HarnessEvent[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(0);
 
@@ -244,10 +238,10 @@ export function ChatStudio({
     };
   }, [previewSupported, token]);
 
-  // Scroll chat log to bottom on new turns / live events
+  // Scroll chat log to bottom on new turns
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [turns, pending, liveRun?.events.length]);
+  }, [turns, pending, liveRun]);
 
   useEffect(() => () => { abortRef.current?.abort(); }, []);
 
@@ -431,9 +425,7 @@ export function ChatStudio({
     setPending(previewOnly ? 'preview' : 'message');
     setError('');
     setPreview(null);
-    setFailedTrace(null);
     setOpenMenu(null);
-    const startedAt = Date.now();
 
     try {
       if (previewOnly) {
@@ -442,21 +434,10 @@ export function ChatStudio({
         return;
       }
       if (online && streamSupported) {
-        const activeProvider = provider as Exclude<Planner, 'local'>;
         const controller = new AbortController();
         abortRef.current = controller;
-        liveEventsRef.current = [];
-        setLiveRun({ provider: activeProvider, mode: effectiveMode, message: nextPayload.message, events: [] });
-        const response = await streamShots(
-          nextPayload,
-          token,
-          reviewed?.fingerprint,
-          ev => {
-            liveEventsRef.current = applyTraceEvent(liveEventsRef.current, ev);
-            setLiveRun(prev => (prev ? { ...prev, events: liveEventsRef.current } : prev));
-          },
-          controller.signal,
-        );
+        setLiveRun(nextPayload.message);
+        const response = await streamShots(nextPayload, token, reviewed?.fingerprint, () => {}, controller.signal);
         setLiveRun(null);
         checkpoint();
         updateChat(applyReply(nextState, provider, response, activeModel, effectiveMode));
@@ -467,24 +448,6 @@ export function ChatStudio({
       updateChat(applyReply(nextState, provider, response, activeModel, effectiveMode));
     } catch (e) {
       setLiveRun(null);
-      if (online) {
-        const activeProvider = provider as Exclude<Planner, 'local'>;
-        if (e instanceof ChatStreamError && e.trace) {
-          setFailedTrace({ provider: activeProvider, trace: e.trace });
-        } else if (liveEventsRef.current.length > 0) {
-          setFailedTrace({
-            provider: activeProvider,
-            trace: {
-              provider: activeProvider,
-              mode: effectiveMode,
-              sandbox: effectiveMode === 'sandbox' ? 'read-only' : effectiveMode === 'workspace-ro' ? 'workspace-read-only' : 'workspace-write',
-              command: [],
-              duration_ms: Date.now() - startedAt,
-              events: liveEventsRef.current,
-            },
-          });
-        }
-      }
       setError(e instanceof Error ? e.message : '本轮未完成，原稿已保留。');
     } finally {
       abortRef.current = null;
@@ -500,7 +463,6 @@ export function ChatStudio({
     setAgentMode('sandbox');
     setEngine('local_preview');
     setPreview(null);
-    setFailedTrace(null);
     setScope(defaultContext);
     setPlaying(false);
     setPlayhead(0);
@@ -666,23 +628,6 @@ export function ChatStudio({
                     <Clapperboard className="size-3.5 shrink-0" />
                     <span className="truncate">沿用分镜：{fromBoard.title}</span>
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => void detect()}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-border bg-background px-2.5 py-2 text-foreground transition-colors hover:bg-muted/60"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <RefreshCw className={`size-3.5 text-muted-foreground ${pending === 'check' ? 'animate-spin' : ''}`} />
-                    {pending === 'check' ? '检测本机 CLI 中…' : '检测本机 CLI 状态'}
-                  </span>
-                </button>
-                {status && (
-                  <div role="status" className="rounded-lg bg-muted px-2.5 py-1.5 text-[11px] text-muted-foreground">
-                    Claude Code {cliLabels[status.claude]} · Codex {cliLabels[status.codex]}
-                  </div>
                 )}
 
                 {(draft || turns.length > 0) && (
@@ -935,20 +880,12 @@ export function ChatStudio({
                   {/* Assistant Editorial Response */}
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <span>
-                        {planners[t.provider]}
-                        {t.model ? ` · ${t.model}` : ''}
-                        {t.mode && t.mode !== 'sandbox' ? ` · ${agentModes[t.mode].label}` : ''}
-                      </span>
-                      {draft && isLatest && <span>· 已按 {platforms[platform]} 同步至时间线</span>}
+                      <span>小礼</span>
+                      {draft && isLatest && <span>· 已更新{platforms[platform]}拍摄稿</span>}
                     </div>
                     <div className="space-y-2 whitespace-pre-wrap text-[13.5px] leading-[1.7] text-foreground">
                       {t.reply}
                     </div>
-
-                    {t.trace && (
-                      <AgentTracePanel provider={t.trace.provider} events={t.trace.events} trace={t.trace} />
-                    )}
 
                     {/* Quick Action Pills on Latest Turn */}
                     {isLatest && draft && (
@@ -1035,43 +972,17 @@ export function ChatStudio({
               );
             })}
 
-            {/* Live Streaming Run */}
-            {pending === 'message' &&
-              (liveRun ? (
-                <div className="space-y-3">
-                  <p className="ml-auto w-fit max-w-[92%] rounded-[14px] bg-neutral-100 px-3.5 py-2.5 whitespace-pre-wrap dark:bg-neutral-800">
-                    {liveRun.message}
-                  </p>
-                  <AgentTracePanel
-                    provider={liveRun.provider}
-                    mode={liveRun.mode}
-                    events={liveRun.events}
-                    live
-                    onStop={() => abortRef.current?.abort()}
-                    defaultOpen
-                  />
+            {pending === 'message' && (
+              <div className="space-y-2">
+                <p className="ml-auto w-fit max-w-[92%] rounded-[14px] bg-muted px-3.5 py-2.5 whitespace-pre-wrap">
+                  {liveRun ?? state.input}
+                </p>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  <span role="status">小礼正在编排镜头…</span>
+                  {liveRun && <Button size="xs" variant="outline" onClick={() => abortRef.current?.abort()}>停止</Button>}
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  <p className="ml-auto w-fit max-w-[92%] rounded-[14px] bg-neutral-100 px-3.5 py-2.5 whitespace-pre-wrap dark:bg-neutral-800">
-                    {state.input}
-                  </p>
-                  <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin text-foreground" />
-                    {planners[provider]} 正在编排镜头…
-                  </p>
-                </div>
-              ))}
-
-            {/* Failed Trace */}
-            {failedTrace && !liveRun && (
-              <AgentTracePanel
-                provider={failedTrace.provider}
-                events={failedTrace.trace.events}
-                trace={failedTrace.trace}
-                error={error || '调用未完成'}
-                defaultOpen
-              />
+              </div>
             )}
 
             {/* Needs Restart Warning */}
@@ -1229,7 +1140,7 @@ export function ChatStudio({
             {/* Planner / Agent Selector Popover */}
             {openMenu === 'planner' && (
               <div className="absolute bottom-[calc(100%-4px)] left-3.5 z-50 w-80 space-y-2.5 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-xl">
-                <div className="font-semibold text-foreground">选择编排智能体</div>
+                <div className="font-semibold text-foreground">编排设置</div>
                 <div className="space-y-1">
                   {(Object.entries(planners) as [Planner, string][]).map(([key, name]) => (
                     <button
@@ -1238,7 +1149,6 @@ export function ChatStudio({
                       onClick={() => {
                         setProvider(key);
                         setPreview(null);
-                        setFailedTrace(null);
                         setError('');
                         setCustomModelOpen(false);
                         setCustomModelError('');
@@ -1469,7 +1379,7 @@ export function ChatStudio({
                 maxLength={1000}
                 value={state.input}
                 onChange={e => handleInputChange(e.target.value)}
-                placeholder="告诉 AI 你想怎么改，用 @ 引用素材"
+                placeholder="告诉小礼你想怎么改，用 @ 引用素材"
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
@@ -1488,11 +1398,7 @@ export function ChatStudio({
                 >
                   <Sparkles className="size-3.5 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">
-                    {provider === 'local'
-                      ? '智能体 · 本地'
-                      : activeModel
-                        ? `${planners[provider]} · ${activeModel}`
-                        : planners[provider]}
+                    {provider === 'local' ? '本地编排' : planners[provider]}
                   </span>
                   {online && effectiveMode !== 'sandbox' && (
                     <span
@@ -1600,9 +1506,6 @@ export function ChatStudio({
             onSelectShot={idx => setSelectedShot(idx)}
             onAddShot={handleAddShot}
             onChangePlatform={nextPlatform => updateChat({ ...state, platform: nextPlatform })}
-            onToggleInspector={() => {
-              if (draft) setInspectorOpen(v => !v);
-            }}
             onSelectStarter={prompt => {
               if (provider === 'local') {
                 void send(false, prompt);
