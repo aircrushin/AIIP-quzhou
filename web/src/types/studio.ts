@@ -139,7 +139,7 @@ export interface Library {
   voice_style: string;
   voices: { id: string; url: string }[];
   actions: { id: string; label: string; url: string }[];
-  scenes: { id: string; label: string; description: string; url: string }[];
+  scenes: { id: string; label: string; description: string; url: string; category?: string; region?: string; badge?: string }[];
 }
 export interface ShotEdit { text: string; scene: string; action: string }
 export interface Shot extends ShotEdit { locked: boolean; clip: string; mode: '' | 'preview' | 'speech' }

@@ -47,7 +47,9 @@ def library(root: Path) -> dict[str, Any]:
         'actions': [{'id': a['id'], 'label': a['label'], 'url': '/files/' + a['path'], 'keywords': a['keywords']}
                     for a in load_action_library(root=root) if (root / a['path']).is_file()],
         'scenes': [{'id': s['id'], 'label': s['title'], 'url': '/files/' + s['media'],
-                    'keywords': s.get('keywords', []), 'description': s['subtitle']}
+                    'keywords': s.get('keywords', []), 'description': s['subtitle'],
+                    'category': s.get('category', ''), 'region': s.get('region', ''),
+                    'badge': s.get('badge', '')}
                    for s in load_broll_library(root=root) if (root / s['media']).is_file()],
     }
 

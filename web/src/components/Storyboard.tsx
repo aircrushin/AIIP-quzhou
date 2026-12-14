@@ -12,6 +12,10 @@ const selectStyle = 'block mt-1.5 h-10 w-full min-w-0 rounded-lg border bg-backg
 export function AssetLibrary({ view, assets, persona, voice, onVoice }: {
   view: AssetView; assets: Library; persona: PersonaInfo; voice: string; onVoice: (id: string) => void;
 }) {
+  const [sceneCategory, setSceneCategory] = useState('全部');
+  const categories = ['全部', ...Array.from(new Set(assets.scenes.map(s => s.category).filter((c): c is string => !!c)))];
+  const regions = Array.from(new Set(assets.scenes.map(s => s.region).filter((r): r is string => !!r)));
+  const visibleScenes = sceneCategory === '全部' ? assets.scenes : assets.scenes.filter(s => s.category === sceneCategory);
   return <Frame><FramePanel className="space-y-7 p-5 text-sm leading-relaxed sm:p-6">
     {view === 'library' && <div className="grid gap-6 sm:grid-cols-[minmax(140px,30%)_1fr]">
       <img className="max-h-80 w-full rounded-xl object-cover object-top" src={persona.portrait_url} alt="小礼标准立绘" />
@@ -37,10 +41,26 @@ export function AssetLibrary({ view, assets, persona, voice, onVoice }: {
         <figcaption className="mt-1.5">{a.label}</figcaption>
       </figure>)}</div>
     </section>}
-    {view === 'scenes' && <section><h3 className="mb-3 text-base font-semibold">衢州实景与美食</h3>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-5 xl:grid-cols-3">{assets.scenes.map(s => <figure key={s.id}>
-        <img className="aspect-video w-full rounded-lg object-cover" loading="lazy" src={s.url} alt={s.label} />
-        <figcaption className="mt-2">{s.label}<p className="text-xs leading-5 text-muted-foreground">{s.description}</p></figcaption>
+    {view === 'scenes' && <section>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-base font-semibold">衢州实景与美食（{assets.scenes.length} 组）</h3>
+        {regions.length > 0 && <p className="text-xs text-muted-foreground">覆盖 {regions.join(' · ')}</p>}
+      </div>
+      {categories.length > 1 && <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="实景分类筛选">
+        {categories.map(cat => {
+          const count = cat === '全部' ? assets.scenes.length : assets.scenes.filter(s => s.category === cat).length;
+          const active = sceneCategory === cat;
+          return <Button key={cat} size="xs" variant={active ? 'default' : 'outline'} aria-pressed={active} onClick={() => setSceneCategory(cat)}>
+            {cat} <span className="tabular-nums opacity-75">{count}</span>
+          </Button>;
+        })}
+      </div>}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 xl:grid-cols-3">{visibleScenes.map(s => <figure key={s.id}>
+        <div className="relative overflow-hidden rounded-lg bg-muted">
+          <img className="aspect-video w-full object-cover" loading="lazy" src={s.url} alt={s.label} />
+          {s.region && <span className="absolute top-2 left-2 rounded-md bg-background/85 px-2 py-0.5 text-[11px] font-medium backdrop-blur-xs">{s.region}</span>}
+        </div>
+        <figcaption className="mt-2"><div className="font-medium">{s.label}</div><p className="text-xs leading-5 text-muted-foreground">{s.description}</p></figcaption>
       </figure>)}</div>
     </section>}
   </FramePanel></Frame>;

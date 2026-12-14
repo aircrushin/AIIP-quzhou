@@ -74,9 +74,9 @@
 
 ## 4. 目录结构
 
-- `config/`：IP 人设（`ip_persona.yaml`）、6 端规格（`platforms.yaml`）、4 动作库（`action_library.yaml`）、13 组实景库（`broll_library.yaml`）、引擎与声学配置（`runtime.yaml`）
+- `config/`：IP 人设（`ip_persona.yaml`）、6 端规格（`platforms.yaml`）、4 动作库（`action_library.yaml`）、24 组实景库（`broll_library.yaml`）、引擎与声学配置（`runtime.yaml`）
 - `knowledge/quzhou_knowledge.yaml`：衢州文旅知识库（景点、美食、惠民政策合规提示与差异化选题）
-- `assets/`：写实/3D 母版形象、4 动作无缝素材、13 组 CC 授权衢州实景照片及 `CREDITS.md`、本地合成国风 WAV 音频
+- `assets/`：写实/3D 母版形象、4 动作无缝素材、24 组 CC 授权衢州实景照片及 `CREDITS.md`、本地合成国风 WAV 音频
 - `src/quzhou_ip/`：差异化内容生成（支持模板 / OpenAI / Anthropic）、配音字幕、动作编排、AI 导演、声学设计、视觉渲染、MuseTalk/Duix/LiveTalking 引擎、Web 运营工坊（`studio_server.py` + `templates/studio.html`）与 CLI
 - `scripts/`：`build_award_showcase.py`（60s 路演样片构建器）及 MuseTalk / Duix-Avatar / social-auto-upload 一键部署脚本
 - `output/`：按批次生成的 6 端成片、封面、发布清单、看板及 `award_showcase/quyouli_award_showcase_60s.mp4`

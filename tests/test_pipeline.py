@@ -278,10 +278,29 @@ def test_action_library_and_choreographer(tmp_path: Path):
 
 def test_broll_library_all_media_files_exist():
     items = load_broll_library(root=PROJECT_ROOT)
-    assert len(items) >= 13
+    assert len(items) >= 24
     ids = {item["id"] for item in items}
-    assert {"quzhou_kaobing", "lanke_mountain", "shuitingmen_lanterns"} <= ids
+    assert {
+        "quzhou_kaobing",
+        "lanke_mountain",
+        "shuitingmen_lanterns",
+        "lixian_gate",
+        "quzhou_bell_tower",
+        "zhouxuanlingwang_temple",
+        "quzhou_museum",
+        "qujiang_dusk",
+        "longyou_minjuyuan",
+        "sanmenyuan_village",
+        "longyou_longzhou_pagoda",
+        "qingyang_village",
+        "changshan_tangxi_bridge",
+        "qianjiangyuan_park",
+    } <= ids
+    regions = {item.get("region") for item in items}
+    assert {"柯城", "衢江", "龙游", "江山", "常山", "开化"} <= regions
     for item in items:
+        assert item.get("category"), f"B-Roll item {item['id']} missing category"
+        assert item.get("region"), f"B-Roll item {item['id']} missing region"
         media_rel = str(item.get("media") or "").strip()
         assert media_rel, f"B-Roll item {item['id']} missing media path"
         media_path = PROJECT_ROOT / media_rel
