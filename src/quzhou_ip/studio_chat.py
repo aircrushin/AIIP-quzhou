@@ -322,18 +322,19 @@ def _outbound(req: ChatRequest, names: dict[str, dict[str, str]], root: Path) ->
         raise ServiceError('本地编排不会发送给模型。')
     if req.mode == 'sandbox' and req.session_id:
         raise ServiceError('只读沙箱模式不支持续接原生会话，请切换至工作区模式。')
+    effective_mode = req.mode if req.task == 'storyboard' else 'sandbox'
     data: dict[str, Any] = {
         'provider': req.provider,
-        'mode': req.mode,
+        'mode': effective_mode,
         'skill': req.task,
         'prompt': _prompt(req, names, load_platforms(root)[req.platform], root),
         'schema': _schema(names),
     }
     if req.model:
         data['model'] = req.model
-    if req.mode != 'sandbox':
+    if effective_mode != 'sandbox':
         data['workspace'] = root.name
-    if req.session_id:
+    if effective_mode != 'sandbox' and req.session_id:
         data['session_id'] = req.session_id
     # A consistency check for the reviewed payload, not a substitute for Studio authorization.
     encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
@@ -358,11 +359,11 @@ def plan(req: ChatRequest, root: Path, *, reviewed: str | None = None) -> dict:
             ask_kwargs: dict[str, Any] = {}
             if req.model:
                 ask_kwargs['model'] = req.model
-            if req.mode != 'sandbox':
-                ask_kwargs['mode'] = req.mode
+            if outbound['mode'] != 'sandbox':
+                ask_kwargs['mode'] = outbound['mode']
                 ask_kwargs['workspace'] = root
-            if req.session_id:
-                ask_kwargs['session_id'] = req.session_id
+            if 'session_id' in outbound:
+                ask_kwargs['session_id'] = outbound['session_id']
             reply = _restore_reply(local_harness.ask(req.provider, outbound['prompt'], outbound['schema'], **ask_kwargs), names)
             data = {'reply': reply.reply, 'draft': {'title': reply.title, 'shots': reply.shots} if reply.shots else None}
         data['skill'] = req.task
@@ -404,11 +405,11 @@ def run_stream(req: ChatRequest, root: Path, assets: dict,
             stream_kwargs: dict[str, Any] = {'on_event': on_event, 'cancel_event': cancel_event}
             if req.model:
                 stream_kwargs['model'] = req.model
-            if req.mode != 'sandbox':
-                stream_kwargs['mode'] = req.mode
+            if outbound['mode'] != 'sandbox':
+                stream_kwargs['mode'] = outbound['mode']
                 stream_kwargs['workspace'] = root
-            if req.session_id:
-                stream_kwargs['session_id'] = req.session_id
+            if 'session_id' in outbound:
+                stream_kwargs['session_id'] = outbound['session_id']
             raw_reply, trace = local_harness.stream(
                 req.provider, outbound['prompt'], outbound['schema'],
                 **stream_kwargs,

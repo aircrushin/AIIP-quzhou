@@ -28,6 +28,7 @@ def test_online_skill_review_and_draft_protection(monkeypatch, skill, marker):
     payload = studio_chat.preview(req, PROJECT_ROOT)
     prompt = payload['prompt']
     assert payload['skill'] == skill and marker in prompt
+    assert payload['mode'] == 'sandbox' and 'workspace' not in payload and 'session_id' not in payload
     assert all(token not in prompt for token in ('小礼', '衢有礼', '.claude/', 'config/', 'src/', 'knowledge/'))
     assert json.loads(prompt.split('\n', 1)[1])['本轮用户要求'].startswith('[昵称]')
     with pytest.raises(ServiceError, match='预览'):
@@ -41,6 +42,24 @@ def test_online_skill_review_and_draft_protection(monkeypatch, skill, marker):
     args = studio_chat.prepare_stream(req, PROJECT_ROOT, reviewed=payload['fingerprint'])
     for reply in (result, studio_chat.run_stream(req, PROJECT_ROOT, *args)):
         assert reply['draft'] is None and reply['skill'] == skill and reply['reply'] == '小礼的方案'
+
+
+def test_marketing_skills_cannot_inherit_write_mode(monkeypatch):
+    req = studio_chat.ChatRequest(provider='codex', platform='douyin', message='排一周选题',
+                                  skill='strategy', mode='workspace-write', session_id='native-session-42')
+    outbound = studio_chat.preview(req, PROJECT_ROOT)
+    assert outbound['mode'] == 'sandbox'
+    assert 'workspace' not in outbound and 'session_id' not in outbound
+
+    def ask(provider, prompt, schema, **kwargs):
+        assert not kwargs
+        return {'reply': '建议', 'title': '', 'shots': []}
+
+    monkeypatch.setattr(local_harness, 'ask', ask)
+    monkeypatch.setattr(local_harness, 'stream', lambda p, prompt, schema, on_event, cancel_event: (ask(p, prompt, schema), {}))
+    reviewed = outbound['fingerprint']
+    assert studio_chat.plan(req, PROJECT_ROOT, reviewed=reviewed)['skill'] == 'strategy'
+    assert studio_chat.run_stream(req, PROJECT_ROOT, *studio_chat.prepare_stream(req, PROJECT_ROOT, reviewed=reviewed))['skill'] == 'strategy'
 
 
 def test_invalid_or_missing_skill(tmp_path):

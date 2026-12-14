@@ -12,8 +12,8 @@ export const skillIds = Object.keys(skills) as Skill[];
 export function skillInput(text: string) {
   const match = text.match(/^[/／](?:quzhou-)?([^\s]*)(\s[\s\S]*)?$/i);
   if (!match) return null;
-  const query = match[1].toLowerCase();
-  const options = skillIds.filter(id => id.startsWith(query) || skills[id].label.includes(query));
+  const query = match[1].toLowerCase().replace(/^quzhou-/, '');
+  const options = skillIds.filter(id => id.startsWith(query) || skills[id].label.toLowerCase().includes(query));
   if (!match[2]) return { options, command: null };
   const id = options.find(key => key === query || skills[key].label === query);
   return id ? { options, command: { id, message: match[2].trimStart() } } : null;

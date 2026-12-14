@@ -7,6 +7,7 @@ test('slash commands narrow choices without consuming normal messages', () => {
   assert.deepEqual(skillInput('/')?.options, skillIds);
   assert.deepEqual(skillInput('／策划')?.options, ['strategy']);
   assert.deepEqual(skillInput('/quzhou-exp')?.options, ['experiment']);
+  assert.deepEqual(skillInput('/quzhou-experiment 水亭门')?.command, { id: 'experiment', message: '水亭门' });
   assert.deepEqual(skillInput('/social 烤饼 @水亭门')?.command, { id: 'social', message: '烤饼 @水亭门' });
   assert.deepEqual(skillInput('/quzhou-strategy 水亭门')?.command, { id: 'strategy', message: '水亭门' });
   assert.equal(skillInput('测 A/B'), null);

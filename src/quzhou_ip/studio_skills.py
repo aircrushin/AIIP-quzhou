@@ -38,11 +38,11 @@ def instructions(skill: Skill, root: Path) -> str:
     except (OSError, UnicodeError):
         raise ServiceError('无法读取所选技能，请检查项目技能文件或切换到分镜编导。') from None
     _, _, body = raw.partition('\n---\n')
-    # Skip CLI-only setup (read project files); never send local paths or persona notes.
+    # Keep task and truthfulness guidance; remove only filesystem-specific references.
     sections = body.strip().split('\n\n')
     if not raw.startswith('---\n') or len(sections) < 3 or len(raw) > 12000:
         raise ServiceError('所选技能文件格式有误，请检查后重试。')
-    workflow = ' '.join(' '.join(sections[2:]).split())
+    workflow = ' '.join(' '.join(sections[1:]).split())
     workflow = re.sub(r'`(?:config|knowledge|src)/[^`]+`', '给定素材', workflow)
     return workflow.replace('衢有礼', '[全名]').replace('小礼', '[昵称]')
 
