@@ -1,3 +1,4 @@
+import type { Skill } from './skills.ts';
 import type { ShotEdit } from '../types/studio.ts';
 
 export type Planner = 'local' | 'claude' | 'codex';
@@ -40,8 +41,10 @@ export type AgentTrace = {
   events: HarnessEvent[];
   raw_output?: unknown;
 };
-export type Reply = { reply: string; draft: ChatDraft | null; trace?: AgentTrace };
+export type Reply = { skill?: Skill; reply: string; draft: ChatDraft | null; trace?: AgentTrace };
 export type Turn = {
+  skill?: Skill;
+  updatedDraft?: boolean;
   message: string;
   reply: string;
   provider: Planner;
@@ -252,6 +255,7 @@ export function applyReply(
     ...(resolvedMode && resolvedMode !== 'sandbox' ? { mode: resolvedMode } : {}),
     ...(sessionId && resolvedMode && resolvedMode !== 'sandbox' ? { session_id: sessionId } : {}),
     reply: response.reply,
+    ...(response.skill ? { skill: response.skill, updatedDraft: !!response.draft } : {}),
     ...(response.trace ? { trace: response.trace } : {}),
   };
   const nextSessions = provider !== 'local' && resolvedMode && resolvedMode !== 'sandbox' && sessionId

@@ -19,6 +19,8 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { skillIds, skillInput, skills, type Skill } from '@/lib/skills';
+import { SkillMenu } from './SkillMenu';
 import { createReplyStream } from '@/lib/reply-stream';
 import { ChatCanvas } from '@/components/ChatCanvas';
 import { ChatTimeline } from '@/components/ChatTimeline';
@@ -79,7 +81,7 @@ interface Props {
   onRender: (payload: ChatRender) => void;
 }
 
-type OpenMenu = null | 'history' | 'export' | 'planner' | 'mention';
+type OpenMenu = null | 'history' | 'export' | 'planner' | 'mention' | 'skill';
 
 function extractMentions(message: string, assets: Library) {
   const matched: { id: string; label: string; kind: '实景素材' | '小礼动作'; url?: string }[] = [];
@@ -141,6 +143,10 @@ export function ChatStudio({
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [mobilePane, setMobilePane] = useState<'chat' | 'stage'>('chat');
   const [editingTitle, setEditingTitle] = useState(false);
+  const [skill, setSkill] = useState<Skill>('auto');
+  const [skillIndex, setSkillIndex] = useState(0);
+  const slash = skillInput(state.input);
+  const options = slash?.options ?? skillIds;
   const [mentionFilter, setMentionFilter] = useState('');
   const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<Record<number, 'up' | 'down' | null>>({});
@@ -163,9 +169,9 @@ export function ChatStudio({
   const activeModel = onlineProvider ? normalizeAgentModel(agentModels[onlineProvider]) : '';
   const activeModelOptions = onlineProvider ? modelCatalog[onlineProvider] : [];
   const activeModelIsCustom = Boolean(activeModel && !activeModelOptions.some(item => item.id === activeModel));
-  const payload = planPayload(state, provider, scope, activeModel, { mode: effectiveMode, sessionId: activeSessionId });
+  const payload = { ...planPayload(state, provider, scope, activeModel, { mode: effectiveMode, sessionId: activeSessionId }), skill };
   const needsRestart = online && !previewSupported;
-  const canSend = !disabled && !needsRestart && !!payload.message && !(payload.draft && issue);
+  const canSend = !slash && !disabled && !needsRestart && !!payload.message && !(payload.draft && issue);
 
   const source = campaign?.platforms[activePlatform];
   const fromBoard =
@@ -240,7 +246,7 @@ export function ChatStudio({
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      if (!inField && e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (!inField && tag !== 'BUTTON' && e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setPlaying(prev => !prev);
       }
@@ -332,7 +338,25 @@ export function ChatStudio({
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
+  function chooseSkill(id: Skill) {
+    setSkill(id);
+    if (slash) updateChat({ ...state, input: '' });
+    setOpenMenu(null);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
   function handleInputChange(value: string) {
+    const input = skillInput(value);
+    if (input?.command) {
+      setSkill(input.command.id);
+      value = input.command.message;
+    } else if (input) {
+      updateChat({ ...state, input: value });
+      setSkillIndex(0);
+      setOpenMenu('skill');
+      return;
+    }
+    if (openMenu === 'skill') setOpenMenu(null);
     updateChat({ ...state, input: value });
     const match = value.match(/@([^\s@]{0,16})$/);
     if (match) {
@@ -388,7 +412,7 @@ export function ChatStudio({
   async function send(overrideMessage?: string) {
     const nextState = overrideMessage === undefined ? state : { ...state, input: overrideMessage };
     const nextPayload = overrideMessage === undefined ? payload : { ...payload, message: overrideMessage.trim() };
-    if (disabled || abortRef.current || needsRestart || !nextPayload.message || (nextPayload.draft && issue)) return;
+    if ((overrideMessage === undefined && slash) || disabled || abortRef.current || needsRestart || !nextPayload.message || (nextPayload.draft && issue)) return;
     if (overrideMessage !== undefined) updateChat(nextState);
 
     const controller = new AbortController();
@@ -406,6 +430,7 @@ export function ChatStudio({
       if (controller.signal.aborted) return;
       checkpoint();
       updateChat(applyReply(nextState, provider, response, activeModel, effectiveMode));
+      setSkill('auto');
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '本轮未完成，原稿已保留。');
     } finally {
@@ -418,6 +443,7 @@ export function ChatStudio({
   function handleResetChat() {
     checkpoint();
     updateChat(emptyChat);
+    setSkill('auto');
     setError('');
     setProvider('local');
     setAgentMode('sandbox');
@@ -840,14 +866,15 @@ export function ChatStudio({
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       <span>小礼</span>
-                      {draft && isLatest && <span>· 已更新{platforms[platform]}拍摄稿</span>}
+                      {t.skill && skills[t.skill] && <span>· {skills[t.skill].label}{t.provider === 'local' && t.skill !== 'storyboard' ? '（本地模板）' : ''}</span>}
+                      {draft && isLatest && t.updatedDraft && <span>· 已更新{platforms[platform]}拍摄稿</span>}
                     </div>
                     <div className="space-y-2 whitespace-pre-wrap text-[13.5px] leading-[1.7] text-foreground">
                       {t.reply}
                     </div>
 
                     {/* Quick Action Pills on Latest Turn */}
-                    {isLatest && draft && (
+                    {isLatest && draft && t.updatedDraft !== false && (
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         <button
                           type="button"
@@ -938,7 +965,7 @@ export function ChatStudio({
                 </p>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Loader2 className="size-3.5 animate-spin" />
-                  <span role="status">{liveReply ? '小礼正在回复…' : '小礼正在编排镜头…'}</span>
+                  <span role="status">{skill === 'auto' ? '小礼正在回复…' : `${skills[skill].label}处理中…`}</span>
                   {online && streamSupported && <Button size="xs" variant="outline" onClick={() => abortRef.current?.abort()}>停止</Button>}
                 </div>
                 {liveReply && (
@@ -979,6 +1006,9 @@ export function ChatStudio({
 
           {/* BOTTOM ELEVATED COMPOSER */}
           <div className="relative z-40 shrink-0 px-3.5 pt-2 pb-3.5">
+            {openMenu === 'skill' && (
+              <SkillMenu options={options} selected={skill} active={skillIndex} online={online} onSelect={chooseSkill} />
+            )}
             {/* @ Mention Material Picker Popover */}
             {openMenu === 'mention' && (
               <div className="absolute right-3.5 bottom-[calc(100%-4px)] left-3.5 z-50 max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-xl">
@@ -1277,9 +1307,26 @@ export function ChatStudio({
                 maxLength={1000}
                 value={pending === 'message' ? '' : state.input}
                 onChange={e => handleInputChange(e.target.value)}
-                placeholder="告诉小礼你想怎么改，用 @ 引用素材"
+                placeholder={skills[skill].example}
+                aria-controls={openMenu === 'skill' ? 'skill-options' : undefined}
+                aria-activedescendant={openMenu === 'skill' && options[skillIndex] ? `skill-${options[skillIndex]}` : undefined}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (openMenu === 'skill') {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      const delta = e.key === 'ArrowDown' ? 1 : -1;
+                      if (options.length) setSkillIndex((skillIndex + delta + options.length) % options.length);
+                      return;
+                    }
+                    if (e.key === 'Escape' && slash) updateChat({ ...state, input: '' });
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (options[skillIndex]) chooseSkill(options[skillIndex]);
+                      return;
+                    }
+                  }
+                  if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     void send();
                   }
@@ -1292,7 +1339,7 @@ export function ChatStudio({
                   disabled={disabled}
                   onClick={() => setOpenMenu(m => (m === 'planner' ? null : 'planner'))}
                   aria-label="编排方式"
-                  className="inline-flex max-w-[240px] cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  className="inline-flex min-w-0 max-w-[240px] cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                 >
                   <Sparkles className="size-3.5 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">
@@ -1312,7 +1359,24 @@ export function ChatStudio({
                   <ChevronDown className="size-3 shrink-0 opacity-70" />
                 </button>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={`技能：${skills[skill].label}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={openMenu === 'skill'}
+                    title="选择本次技能 (/)"
+                    onClick={() => {
+                      setSkillIndex(Math.max(0, options.indexOf(skill)));
+                      setOpenMenu(m => m === 'skill' ? null : 'skill');
+                      inputRef.current?.focus();
+                    }}
+                    className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-muted disabled:opacity-50 ${skill === 'auto' ? 'text-muted-foreground' : 'bg-primary/10 text-primary'}`}
+                  >
+                    <span>{skill === 'auto' ? '技能' : skills[skill].label}</span>
+                    <ChevronDown className="size-3" />
+                  </button>
                   <button
                     type="button"
                     disabled={disabled}
