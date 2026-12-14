@@ -125,9 +125,9 @@ def _render_into(req: RenderRequest, root: Path, directory: Path, now: datetime,
     runtime, persona, p = load_runtime(root), load_persona(root), load_platforms(root)[key]
     if req.cloud:
         cfg = StudioAI(copy_provider='template', region=req.cloud.region, minimax_key=req.cloud.minimax_key,
-                       video_model='MiniMax-Hailuo-2.3')
+                       video_model=req.cloud.video_model)
         tts = {'minimax_speech': dict(runtime['tts']['minimax_speech'], studio_ai=cfg, pcm_rate=44100,
-                                      sample_rate=44100, speed=req.cloud.speed, model='speech-2.8-hd',
+                                      sample_rate=44100, speed=req.cloud.speed, model=req.cloud.speech_model,
                                       reviewed_shot=True)}
     else:
         tts = {}
@@ -144,9 +144,9 @@ def _render_into(req: RenderRequest, root: Path, directory: Path, now: datetime,
                     for i, (beat, ins) in enumerate(zip(actions.beats, director.broll_inserts))])
     note = ('Wav2Lip 口型版，仅供内部非商业评估' if req.engine == 'wav2lip' else '本机有声预览，不同步口型')
     if req.cloud:
-        note = 'MiniMax 高清配音 · ' + ('Sync 云端口型' if req.cloud.sync_key else '画外音，不同步口型')
+        note = f'{req.cloud.speech_model} 配音 · ' + (f'Sync {req.cloud.sync_model} 口型' if req.cloud.sync_model else '画外音，不同步口型')
         if req.cloud.scenes:
-            note += f' · 海螺 AI 动态演绎 {len(req.cloud.scenes)} 处，请核对地标与署名'
+            note += f' · {req.cloud.video_model} AI 动态演绎 {len(req.cloud.scenes)} 处，请核对地标与署名'
     pack = CampaignPack(campaign_id=directory.name, created_at=now.isoformat(timespec='seconds'),
                         topic_id='chat', topic_title=draft.title, persona_name=persona['name'],
                         brand_slogan=persona['brand_slogan'], scripts={key: script},
@@ -176,10 +176,11 @@ def _render_into(req: RenderRequest, root: Path, directory: Path, now: datetime,
             cloud_video.generate_clip('minimax', cfg, source, '', clip, landscape=True)
             for ins in shots:
                 ins.media_path = clip
-        if req.cloud.sync_key:
+        if req.cloud.sync_key and req.cloud.sync_model:
             progress('Sync · 同步小礼口型')
             driven = folder / f'{key}_lipsync_raw.mp4'
-            cloud_lipsync.synchronize(raw, voice.wav_path, driven, req.cloud.sync_key, voice.duration_sec)
+            cloud_lipsync.synchronize(raw, voice.wav_path, driven, req.cloud.sync_key, voice.duration_sec,
+                                     model=req.cloud.sync_model)
             raw = driven
     progress('混合实景、字幕、配乐和人声')
     compose_platform_video(raw_video=raw, audio_path=voice.wav_path, srt_path=voice.subtitle_srt_path,

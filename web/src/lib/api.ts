@@ -88,6 +88,16 @@ export const checkPlanners = (token: string) => chatRequest<Connections>('status
 export const fetchPlannerModels = (token: string) => chatRequest<AgentModelCatalog>('models', {}, token);
 export const previewShots = (payload: ReturnType<typeof planPayload>, token: string) => chatRequest<ModelPreview>('preview', payload, token);
 export const planShots = (payload: ReturnType<typeof planPayload>, token: string, reviewed?: string) => chatRequest<Reply>('plan', payload, token, reviewed);
+export type ProviderStatus = { region: 'cn' | 'global'; minimax: boolean; sync: boolean };
+export type ProviderUpdate = { region?: ProviderStatus['region']; minimax_key?: string | null; sync_key?: string | null };
+
+export const providerSettings = (token: string, update: ProviderUpdate = {}) =>
+  requestJson<ProviderStatus>('/local/chat/provider-settings', {
+    method: 'POST', redirect: 'error', mode: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
+    body: JSON.stringify(update),
+  });
+
 export const renderChat = (payload: ChatRender, token: string) => chatRequest<StudioJob>('render', payload, token);
 
 export async function streamShots(

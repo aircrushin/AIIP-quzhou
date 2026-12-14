@@ -13,12 +13,13 @@ from quzhou_ip.studio_ai import ServiceError
 ENDPOINT = 'https://api.sync.so/v2/generate'
 
 
-def synchronize(video: Path, audio: Path, output: Path, key: SecretStr, duration: float) -> None:
+def synchronize(video: Path, audio: Path, output: Path, key: SecretStr, duration: float, *,
+                model: str = 'lipsync-2-pro') -> None:
     headers = {'x-api-key': key.get_secret_value()}
     try:
         with httpx.Client(timeout=120) as client:
             with video.open('rb') as frames, audio.open('rb') as voice:
-                response = client.post(ENDPOINT, headers=headers, data={'model': 'lipsync-2-pro'}, files={
+                response = client.post(ENDPOINT, headers=headers, data={'model': model}, files={
                     'video': ('actions.mp4', frames, 'video/mp4'), 'audio': ('voice.wav', voice, 'audio/wav'),
                 })
             task = response.raise_for_status().json()['id']

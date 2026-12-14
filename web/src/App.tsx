@@ -18,7 +18,9 @@ import {
   fetchHealth,
   fetchJobStatus,
   fetchOverview,
+  providerSettings,
   renderChat,
+  type ProviderStatus,
   startBoardJob,
   startGenerateJob,
   startRecomposeJob,
@@ -52,6 +54,19 @@ export default function App() {
   const [videoPlatforms, setVideoPlatforms] = useState<string[]>(['douyin']);
   const [avatarProvider, setAvatarProvider] = useState('minimax');
   const [settings, setSettings] = useState(initialSettings);
+  const [savedProviders, setSavedProviders] = useState<ProviderStatus | null>(null);
+  const [providerError, setProviderError] = useState('');
+  const localSettings = overview?.capabilities.local_chat === true;
+  const studioToken = settings.token.trim();
+  useEffect(() => {
+    let active = true;
+    setSavedProviders(null);
+    setProviderError('');
+    if (localSettings) providerSettings(studioToken).then(status => {
+      if (active) setSavedProviders(status);
+    }).catch((error: Error) => { if (active) setProviderError(error.message); });
+    return () => { active = false; };
+  }, [localSettings, studioToken]);
   const initializedEngine = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [voiceId, setVoiceId] = useState('warm_bestie');
@@ -365,6 +380,7 @@ export default function App() {
                 activeJob={activeJob}
                 campaign={activeCampaign}
                 activePlatform={activePlatform}
+                savedProviders={savedProviders}
                 onRender={handleChatRender}
               />
             </div>
@@ -412,7 +428,9 @@ export default function App() {
                 setOverview(prev => prev && { ...prev, campaigns: prev.campaigns.filter(c => c.campaign_id !== id) });
                 setActiveCampaign(prev => prev?.campaign_id === id ? null : prev);
               }} />}
-            {view === 'settings' && <ApiSettings settings={settings} onChange={setSettings} engine={avatarProvider} />}
+            {view === 'settings' && <ApiSettings settings={settings} onChange={setSettings} engine={avatarProvider}
+              localSettings={localSettings} savedProviders={savedProviders} providerError={providerError}
+              onSavedProviders={setSavedProviders} />}
             {isAssetView(view) && (
               <AssetTabs view={view}>
                 {overview.library ? <AssetLibrary view={view} assets={overview.library}

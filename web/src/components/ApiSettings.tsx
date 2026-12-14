@@ -3,16 +3,21 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useEffect, useState } from 'react';
-import { fetchCopyProviders, type CopyProvider } from '@/lib/api';
+import { fetchCopyProviders, type CopyProvider, type ProviderStatus } from '@/lib/api';
+import { SavedProviderSettings } from './SavedProviderSettings';
 import { emptyKeys, jobSettings, selectProvider, type Settings } from '@/lib/ai-settings';
 
 interface Props {
   settings: Settings;
   onChange: (settings: Settings) => void;
   engine: string;
+  localSettings: boolean;
+  savedProviders: ProviderStatus | null;
+  providerError: string;
+  onSavedProviders: (status: ProviderStatus) => void;
 }
 
-function CopySettings({ settings: s, onChange }: Omit<Props, 'engine'>) {
+function CopySettings({ settings: s, onChange }: Pick<Props, 'settings' | 'onChange'>) {
   const [providers, setProviders] = useState<CopyProvider[]>([]);
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
@@ -79,8 +84,9 @@ function CopySettings({ settings: s, onChange }: Omit<Props, 'engine'>) {
   </div>;
 }
 
-export function ApiSettings({ settings: s, onChange, engine }: Props) {
-  const missing = Object.values(jobSettings(s, engine)).some(value => !value);
+export function ApiSettings({ settings: s, onChange, engine, localSettings, savedProviders, providerError, onSavedProviders }: Props) {
+  const missing = Object.entries(jobSettings(s, engine)).some(([key, value]) =>
+    !value && !(key === 'minimax_key' && localSettings && savedProviders?.minimax));
   const field = (name: Exclude<keyof Settings, 'skip' | 'macLocal'>, label: string, placeholder = '') => {
     const secret = name in emptyKeys;
     return (
@@ -140,7 +146,9 @@ export function ApiSettings({ settings: s, onChange, engine }: Props) {
         <span className="text-xs text-muted-foreground">{s.macLocal ? '本地模式' : missing ? '待填写' : '已填写，未验证'}</span>
       </div>
       <div className="space-y-4">
-        <p className="text-xs leading-5 text-muted-foreground">只提交本次生成所需的密钥，刷新页面即清空。请仅在可信的本机或 HTTPS 网站填写。</p>
+        <p className="text-xs leading-5 text-muted-foreground">云端媒体密钥可保存到本机。其他密钥和工坊口令仅在当前页面使用，刷新即清空。请仅在可信的本机或 HTTPS 网站填写。</p>
+        {field('token', '工坊生成口令（选填）', '仅在管理员启用时填写')}
+        {localSettings && <SavedProviderSettings token={s.token.trim()} status={savedProviders} error={providerError} onSaved={onSavedProviders} />}
         {s.macLocal ? (
           <p className="text-xs leading-5 text-muted-foreground">
             使用内置模板生成文案和封面。{!s.skip && <>
@@ -151,7 +159,7 @@ export function ApiSettings({ settings: s, onChange, engine }: Props) {
         ) : <>
           <CopySettings settings={s} onChange={onChange} />
           {!s.skip && <>
-            {(s.speech !== 'edge_tts' || engine === 'minimax') && <>
+            {!localSettings && (s.speech !== 'edge_tts' || engine === 'minimax') && <>
             {choice('region', 'MiniMax 服务区', [['cn', '中国大陆'], ['global', '国际版']])}
             {field('minimax_key', 'MiniMax API Key', engine === 'minimax' ? (s.speech === 'edge_tts' ? '用于视频' : '配音和视频共用') : '用于配音')}
             </>}
@@ -160,9 +168,8 @@ export function ApiSettings({ settings: s, onChange, engine }: Props) {
           </>}
         </>}
         {videoSettings}
-        {field('token', '工坊生成口令（选填）', '仅在管理员启用时填写')}
         <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...s, ...emptyKeys })}>清空密钥和口令</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...s, ...emptyKeys })}>清空临时密钥和口令</Button>
         <a href="#create" className="text-sm underline underline-offset-4">返回六端策划</a></div>
       </div>
     </section>

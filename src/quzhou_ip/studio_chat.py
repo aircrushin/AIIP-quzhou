@@ -89,6 +89,9 @@ class CloudFilm(_Strict):
     voice: Literal['warm_bestie', 'gentle_senior', 'soft_girl', 'wise_women'] = 'warm_bestie'
     speed: float = Field(default=1.0, ge=.8, le=1.2, allow_inf_nan=False)
     scenes: list[str] = Field(default_factory=list, max_length=3)
+    speech_model: Literal['speech-2.8-hd', 'speech-2.8-turbo'] = 'speech-2.8-hd'
+    video_model: Literal['MiniMax-Hailuo-2.3', 'MiniMax-Hailuo-2.3-Fast'] = 'MiniMax-Hailuo-2.3'
+    sync_model: Literal['lipsync-2', 'lipsync-2-pro'] | None = None
     sync_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
     confirmed: Literal[True]
 
@@ -113,6 +116,8 @@ class RenderRequest(_Strict):
         if (self.engine == 'cloud_film') != (self.cloud is not None):
             raise ServiceError('云端精剪需单独配置并确认费用，本地引擎不接受云端配置。')
         if self.cloud:
+            if bool(self.cloud.sync_model) != bool(self.cloud.sync_key):
+                raise ServiceError('请选择口型模型并在 API 设置保存 Sync 密钥。')
             ids = {shot.scene for shot in self.draft.shots}
             scenes = self.cloud.scenes
             if len(scenes) != len(set(scenes)) or not set(scenes) <= ids:

@@ -28,6 +28,7 @@ from quzhou_ip.engines.action_choreographer import resolve_action_clips
 from quzhou_ip.copy_catalog import catalog
 from quzhou_ip import chat_render, local_harness, studio_chat
 from quzhou_ip.studio_ai import StudioAI, ServiceError
+from quzhou_ip.provider_settings import ProviderSettingsStore
 from quzhou_ip.storyboard import BoardRequest, library, read_board, update_board
 from pydantic import ValidationError
 from quzhou_ip.pipeline import recompose_campaign, run_campaign
@@ -356,6 +357,7 @@ def create_studio_server(
     port: int = 8765,
     root: Path = PROJECT_ROOT,
 ) -> ThreadingHTTPServer:
+    provider_settings = ProviderSettingsStore()
     job_manager = StudioJobManager(root=root)
     web_dist_dir = root / "web" / "dist"
     template_path = root / "src" / "quzhou_ip" / "templates" / "studio.html"
@@ -405,7 +407,7 @@ def create_studio_server(
             if not self._is_authorized({}):
                 self._send_json({'error': '请在 API 设置中填写工坊生成口令。'}, 401)
                 return
-            if path not in ('/local/chat/status', '/local/chat/models', '/local/chat/preview', '/local/chat/plan', '/local/chat/stream', '/local/chat/render'):
+            if path != '/local/chat/provider-settings' and path not in ('/local/chat/status', '/local/chat/models', '/local/chat/preview', '/local/chat/plan', '/local/chat/stream', '/local/chat/render'):
                 self._send_json({'error': '没有此操作。'}, 404)
                 return
             try:
@@ -413,6 +415,13 @@ def create_studio_server(
                 if not 0 < length <= 65536:
                     raise ValueError
                 payload = json.loads(self.rfile.read(length).decode('utf-8'))
+                if path == '/local/chat/provider-settings':
+                    try:
+                        config = provider_settings.load() if payload == {} else provider_settings.save(payload)
+                        self._send_json(config.status())
+                    except ValidationError:
+                        self._send_json({'error': '请检查服务区和 API Key 格式。'}, 400)
+                    return
                 if path == '/local/chat/models':
                     self._send_json(local_harness.all_models())
                     return
@@ -421,7 +430,7 @@ def create_studio_server(
                     self._send_json(studio_chat.preview(request, root))
                     return
                 if path == '/local/chat/render':
-                    request = studio_chat.RenderRequest.model_validate(payload)
+                    request = studio_chat.RenderRequest.model_validate(provider_settings.film_payload(payload))
                     self._send_json(job_manager.start_chat_render(request), 202)
                     return
                 if path == '/local/chat/stream':
@@ -681,6 +690,10 @@ def create_studio_server(
             else:
                 self._send_json({'deleted': True})
 
+        def _can_use_saved_keys(self) -> bool:
+            return (self._local_chat_allowed() and bool(self.headers.get('Origin'))
+                    and self.headers.get_content_type() == 'application/json')
+
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
             if parsed.path.startswith('/local/chat/'):
@@ -725,7 +738,12 @@ def create_studio_server(
                     self._send_json({'error': '需要有效的生成口令'}, status=HTTPStatus.UNAUTHORIZED)
                     return
                 try:
+                    if payload.get('operation') == 'speech' and self._can_use_saved_keys():
+                        payload = provider_settings.use_minimax(payload)
                     request = BoardRequest.model_validate({k: v for k, v in payload.items() if k != 'token'})
+                except ServiceError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
                 except ValidationError:
                     self._send_json({'error': '分镜参数无效，请检查台词和所选镜头。'}, status=HTTPStatus.BAD_REQUEST)
                     return
@@ -736,6 +754,8 @@ def create_studio_server(
                     self._send_json({"error": "需要有效的生成口令 (X-Studio-Token)"}, status=HTTPStatus.UNAUTHORIZED)
                     return
                 try:
+                    if isinstance(payload, dict) and self._can_use_saved_keys():
+                        payload = provider_settings.use_minimax(payload)
                     job = job_manager.start_generate(payload)
                 except ServiceError as exc:
                     self._send_json({'error': str(exc)}, status=HTTPStatus.BAD_REQUEST)

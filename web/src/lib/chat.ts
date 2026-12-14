@@ -11,8 +11,10 @@ export type AgentModels = Record<OnlinePlanner, string>;
 export type AgentSessions = Record<OnlinePlanner, string>;
 export type ChatDraft = { title: string; shots: ShotEdit[] };
 export type CloudFilm = {
-  minimax_key: string; region: 'cn' | 'global'; voice: string; speed: number;
-  scenes: string[]; sync_key?: string; confirmed: true;
+  speech_model: 'speech-2.8-hd' | 'speech-2.8-turbo';
+  video_model: 'MiniMax-Hailuo-2.3' | 'MiniMax-Hailuo-2.3-Fast';
+  sync_model?: 'lipsync-2' | 'lipsync-2-pro';
+  voice: string; speed: number; scenes: string[]; confirmed: true;
 };
 export type ChatRender = { draft: ChatDraft; platform: string } & (
   | { engine: 'local_preview' | 'wav2lip'; cloud?: never }

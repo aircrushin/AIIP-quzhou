@@ -59,7 +59,7 @@ def test_sync_submits_once_and_downloads_without_key(tmp_path, monkeypatch, stat
     video, audio, output = [tmp_path / name for name in ('actions.mp4', 'voice.wav', 'out.mp4')]
     video.write_bytes(b'video')
     audio.write_bytes(b'audio')
-    key = RenderRequest.model_validate(request(sync_key='fixture-sync')).cloud.sync_key
+    key = RenderRequest.model_validate(request(sync_key='fixture-sync', sync_model='lipsync-2-pro')).cloud.sync_key
     if status == 'FAILED':
         with pytest.raises(ServiceError, match='Sync 未生成'):
             cloud_lipsync.synchronize(video, audio, output, key, 2)
@@ -70,13 +70,15 @@ def test_sync_submits_once_and_downloads_without_key(tmp_path, monkeypatch, stat
 
 
 def test_cloud_render_reuses_scene_and_persists_no_secrets(tmp_path, monkeypatch):
-    req = RenderRequest.model_validate(request(scenes=['shuitingmen_gate'], sync_key='fixture-sync'))
+    req = RenderRequest.model_validate(request(scenes=['shuitingmen_gate'], sync_key='fixture-sync',
+        sync_model='lipsync-2', speech_model='speech-2.8-turbo', video_model='MiniMax-Hailuo-2.3-Fast'))
     assert 'fixture-' not in req.model_dump_json() + repr(req)
     speech, clips, lip = [], [], []
 
     def synth(text, folder, stem, cfg, provider, voice):
         speech.append(text)
         assert provider == 'minimax_speech' and cfg[provider]['pcm_rate'] == 44100
+        assert cfg[provider]['model'] == 'speech-2.8-turbo'
         wav, srt = folder / 'line.wav', folder / 'line.srt'
         with wave.open(str(wav), 'wb') as f:
             f.setparams((1, 2, 44100, 0, 'NONE', 'not compressed'))
@@ -86,10 +88,12 @@ def test_cloud_render_reuses_scene_and_persists_no_secrets(tmp_path, monkeypatch
 
     def generate(provider, cfg, source, title, output, *, landscape):
         assert landscape and provider == 'minimax' and source.name == 'shuitingmen_gate.jpg'
+        assert cfg.video_model == 'MiniMax-Hailuo-2.3-Fast'
         clips.append(output)
 
-    def sync(raw, audio, output, key, duration):
+    def sync(raw, audio, output, key, duration, *, model):
         assert duration == 6 and key.get_secret_value() == 'fixture-sync'
+        assert model == 'lipsync-2'
         lip.append(output)
 
     def compose(*, raw_video, director_plan, srt_path, **kwargs):

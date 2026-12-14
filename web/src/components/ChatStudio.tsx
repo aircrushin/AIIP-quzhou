@@ -1,4 +1,5 @@
 import { CloudFilmOptions } from './CloudFilmOptions';
+import type { ProviderStatus } from '@/lib/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
@@ -79,6 +80,7 @@ interface Props {
   activeJob?: StudioJob | null;
   campaign: CampaignDetail | null;
   activePlatform: string;
+  savedProviders: ProviderStatus | null;
   onRender: (payload: ChatRender) => void;
 }
 
@@ -116,6 +118,7 @@ export function ChatStudio({
   activeJob,
   campaign,
   activePlatform,
+  savedProviders,
   onRender,
 }: Props) {
   const [state, updateChat] = useState(restoreChat);
@@ -709,7 +712,7 @@ export function ChatStudio({
                         className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-[12.5px] text-foreground outline-none focus:border-foreground"
                       >
                         <option value="local_preview">有声预览 · 不同步口型</option>
-                        <option value="cloud_film" disabled={!macos}>云端精剪 · MiniMax 高清配音</option>
+                        <option value="cloud_film" disabled={!macos}>云端精剪 · 自选模型</option>
                         <option value="wav2lip">Wav2Lip · 内部评估</option>
                       </select>
                     </label>
@@ -728,6 +731,7 @@ export function ChatStudio({
 
                     {engine === 'cloud_film' && macos ? (
                       <CloudFilmOptions draft={draft} assets={assets} disabled={disabled || !!issue}
+                        savedProviders={savedProviders}
                         onSubmit={cloud => {
                           setOpenMenu(null);
                           onRender({ draft: cleanDraft(draft), platform, engine: 'cloud_film', cloud });
