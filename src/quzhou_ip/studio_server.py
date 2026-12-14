@@ -26,6 +26,7 @@ from quzhou_ip.config_loader import (
 )
 from quzhou_ip.engines.action_choreographer import resolve_action_clips
 from quzhou_ip.copy_catalog import catalog
+from quzhou_ip import chat_render, local_harness, studio_chat
 from quzhou_ip.studio_ai import StudioAI, ServiceError
 from quzhou_ip.storyboard import BoardRequest, library, read_board, update_board
 from pydantic import ValidationError
@@ -140,6 +141,34 @@ class StudioJobManager:
                     self._jobs[job_id]["error"] = str(exc)
 
         threading.Thread(target=_worker, daemon=True).start()
+        return dict(job)
+
+    def start_chat_render(self, req: studio_chat.RenderRequest) -> dict[str, Any]:
+        req.draft.check_assets(library(self.root))
+        job_id = uuid.uuid4().hex[:10]
+        job = dict(job_id=job_id, kind='chat', status='running', created_at=time.time(),
+                   note='等待本机渲染…', result=None, error=None)
+        with self._lock:
+            if any(j['kind'] == 'chat' and j['status'] == 'running' for j in self._jobs.values()):
+                raise ServiceError('已有一份对话稿在渲染，请等它完成。')
+            self._jobs[job_id] = job
+
+        def progress(note: str) -> None:
+            with self._lock:
+                job['note'] = note
+
+        def worker() -> None:
+            try:
+                with self._gpu_lock:
+                    result = chat_render.render(req, self.root, progress)
+                with self._lock:
+                    job.update(status='completed', note='小礼的短片已生成', result=result)
+            except Exception as exc:
+                with self._lock:
+                    job.update(status='failed', note='对话出片失败', error=str(exc) if isinstance(exc, ServiceError)
+                               else '请检查本机 Chrome、FFmpeg、中文语音和素材。草稿仍可修改后重试。')
+
+        threading.Thread(target=worker, daemon=True).start()
         return dict(job)
 
     def start_board(self, request: BoardRequest) -> dict[str, Any]:
@@ -260,6 +289,7 @@ def load_campaign_detail(campaign_id: str, root: Path = PROJECT_ROOT) -> dict[st
         "campaign_id": campaign_id,
         "topic_id": pack.get("topic_id", ""),
         "topic_title": pack.get("topic_title", ""),
+        "render_note": next(iter(pack.get('compliance_notes') or []), '') if pack.get('topic_id') == 'chat' else '',
         "created_at": pack.get("created_at", ""),
         "brand_slogan": pack.get("brand_slogan", "南孔圣地·衢州有礼"),
         "persona_name": pack.get("persona_name", "衢有礼"),
@@ -318,6 +348,8 @@ def create_studio_server(
         template_path = Path(__file__).resolve().parent / "templates" / "studio.html"
     allowed_file_roots = [(root / "output").resolve(), (root / "assets").resolve()]
     studio_token = os.getenv("QUZHOU_STUDIO_TOKEN", "").strip()
+    chat_enabled = os.getenv('QUZHOU_LOCAL_CHAT', '1') == '1'
+    chat_slot = threading.Lock()
 
     class StudioHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
@@ -337,9 +369,124 @@ def create_studio_server(
             ).strip()
             return supplied == studio_token
 
+        def _local_chat_allowed(self) -> bool:
+            # A tunnel can itself be a loopback client. Require the direct Studio authority too.
+            port = self.server.server_port
+            host = self.headers.get('Host', '')
+            return (chat_enabled and self.server.server_address[0] == '127.0.0.1'
+                    and self.client_address[0] == '127.0.0.1'
+                    and host in (f'127.0.0.1:{port}', f'localhost:{port}')
+                    and not any(h.lower().startswith(('forwarded', 'x-forwarded-', 'cf-', 'via', 'x-real-ip'))
+                                for h in self.headers)
+                    and self.headers.get('Sec-Fetch-Site', 'same-origin') == 'same-origin'
+                    and self.headers.get('Origin', f'http://{host}') == f'http://{host}')
+
+        def _local_chat(self, path: str) -> None:
+            if (not self._local_chat_allowed() or not self.headers.get('Origin')
+                    or self.headers.get_content_type() != 'application/json'):
+                self._send_json({'error': '对话出片仅限直接打开本机工坊。'}, 403)
+                return
+            if not self._is_authorized({}):
+                self._send_json({'error': '请在 API 设置中填写工坊生成口令。'}, 401)
+                return
+            if path not in ('/local/chat/status', '/local/chat/models', '/local/chat/preview', '/local/chat/plan', '/local/chat/stream', '/local/chat/render'):
+                self._send_json({'error': '没有此操作。'}, 404)
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 65536:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(length).decode('utf-8'))
+                if path == '/local/chat/models':
+                    self._send_json(local_harness.all_models())
+                    return
+                if path == '/local/chat/preview':
+                    request = studio_chat.ChatRequest.model_validate(payload)
+                    self._send_json(studio_chat.preview(request, root))
+                    return
+                if path == '/local/chat/render':
+                    request = studio_chat.RenderRequest.model_validate(payload)
+                    self._send_json(job_manager.start_chat_render(request), 202)
+                    return
+                if path == '/local/chat/stream':
+                    request = studio_chat.ChatRequest.model_validate(payload)
+                    assets, names, outbound = studio_chat.prepare_stream(
+                        request, root, reviewed=self.headers.get('X-Studio-Reviewed'),
+                    )
+                    if not chat_slot.acquire(blocking=False):
+                        self._send_json({'error': '本机正在处理另一条对话，请稍后再试。'}, 409)
+                        return
+                    try:
+                        self._stream_chat(request, assets, names, outbound)
+                    finally:
+                        chat_slot.release()
+                    return
+                if not chat_slot.acquire(blocking=False):
+                    self._send_json({'error': '本机正在处理另一条对话，请稍后再试。'}, 409)
+                    return
+                try:
+                    if path == '/local/chat/status':
+                        result = {key: local_harness.status(key) for key in ('claude', 'codex')}
+                    else:
+                        result = studio_chat.plan(studio_chat.ChatRequest.model_validate(payload), root,
+                                                  reviewed=self.headers.get('X-Studio-Reviewed'))
+                finally:
+                    chat_slot.release()
+                self._send_json(result)
+            except ServiceError as exc:
+                self._send_json({'error': str(exc)}, 400)
+            except (ValueError, RecursionError):
+                self._send_json({'error': '请检查平台、片名、分镜和消息长度。'}, 400)
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except Exception:
+                self._send_json({'error': '本机编排未完成，请检查素材或重新检测 CLI。'}, 500)
+
+        def _send_sse(self, event_name: str, data: Any) -> bool:
+            payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+            frame = f'event: {event_name}\ndata: {payload}\n\n'.encode('utf-8')
+            try:
+                self.wfile.write(frame)
+                self.wfile.flush()
+                return True
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                return False
+
+        def _stream_chat(self, request: studio_chat.ChatRequest, assets: dict,
+                         names: dict[str, dict[str, str]] | None, outbound: dict | None) -> None:
+            self.send_response(HTTPStatus.OK)
+            self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Accel-Buffering', 'no')
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            cancel = threading.Event()
+
+            def emit(event: dict[str, Any]) -> None:
+                if not self._send_sse('trace', event):
+                    cancel.set()
+
+            try:
+                result = studio_chat.run_stream(
+                    request, root, assets, names, outbound,
+                    on_event=emit, cancel_event=cancel,
+                )
+                if not cancel.is_set():
+                    self._send_sse('done', result)
+            except local_harness.HarnessStreamError as exc:
+                if not cancel.is_set():
+                    self._send_sse('error', {'error': str(exc), 'trace': exc.trace})
+            except ServiceError as exc:
+                if not cancel.is_set():
+                    self._send_sse('error', {'error': str(exc)})
+            except Exception:
+                if not cancel.is_set():
+                    self._send_sse('error', {'error': '本机编排未完成，请检查素材或重新检测 CLI。'})
+
         def do_OPTIONS(self) -> None:  # noqa: N802
             self.send_response(HTTPStatus.NO_CONTENT)
-            self._send_cors_headers()
+            if not self.path.startswith('/local/chat/'):
+                self._send_cors_headers()
             self.end_headers()
 
         def _send_json(self, data: Any, status: int = HTTPStatus.OK) -> None:
@@ -347,7 +494,10 @@ def create_studio_server(
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self._send_cors_headers()
+            if self.path.startswith('/local/chat/'):
+                self.send_header('Cache-Control', 'no-store')
+            else:
+                self._send_cors_headers()
             self.end_headers()
             self.wfile.write(body)
 
@@ -455,7 +605,16 @@ def create_studio_server(
                 self._send_json(catalog.get(refresh=urllib.parse.parse_qs(parsed.query).get('refresh') == ['1']))
                 return
             if path == "/api/overview":
-                self._send_json(build_overview_payload(root=root))
+                overview = build_overview_payload(root=root)
+                chat_allowed = self._local_chat_allowed()
+                overview['capabilities'].update(
+                    local_chat=chat_allowed,
+                    chat_preview=chat_allowed,
+                    chat_stream=chat_allowed,
+                    chat_workspace=chat_allowed,
+                    workspace_name=root.name if chat_allowed else '',
+                )
+                self._send_json(overview)
                 return
             if path == "/api/health":
                 self._send_json(
@@ -491,6 +650,9 @@ def create_studio_server(
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
+            if parsed.path.startswith('/local/chat/'):
+                self._local_chat(parsed.path)
+                return
             length = int(self.headers.get("Content-Length", "0") or 0)
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
