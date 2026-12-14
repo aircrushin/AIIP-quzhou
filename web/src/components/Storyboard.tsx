@@ -1,32 +1,86 @@
 import { useEffect, useState } from 'react';
-import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
+import { Film, LockKeyhole, LockKeyholeOpen, Sparkles } from 'lucide-react';
+import { FinalsStoryboard } from '@/components/FinalsStoryboard';
+import { QuyouliProfile } from '@/components/QuyouliProfile';
 import type { AssetView } from '@/components/StudioHeader';
 import { Button } from '@/components/ui/button';
 import { Frame, FramePanel } from '@/components/ui/frame';
 import { Textarea } from '@/components/ui/textarea';
+import type { ChatState } from '@/lib/chat';
+import type { FinalsShowcase, RichPersonaDetail } from '@/lib/finals';
 import type { Board, BoardCommand, CampaignDetail, Library, PersonaInfo, ShotEdit } from '@/types/studio';
 
 const voices: Record<string, string> = { warm_bestie: '温暖闺蜜', gentle_senior: '温润知性', soft_girl: '软萌清甜' };
 const selectStyle = 'block mt-1.5 h-10 w-full min-w-0 rounded-lg border bg-background px-2 text-sm disabled:opacity-70';
 
-export function AssetLibrary({ view, assets, persona, voice, onVoice }: {
-  view: AssetView; assets: Library; persona: PersonaInfo; voice: string; onVoice: (id: string) => void;
+export function AssetLibrary({
+  view,
+  assets,
+  persona,
+  voice,
+  onVoice,
+  finals = null,
+  richPersona = null,
+  onImportClip,
+}: {
+  view: AssetView;
+  assets: Library;
+  persona: PersonaInfo;
+  voice: string;
+  onVoice: (id: string) => void;
+  finals?: FinalsShowcase | null;
+  richPersona?: RichPersonaDetail | null;
+  onImportClip?: (seed: ChatState) => void;
 }) {
+  const [libraryTab, setLibraryTab] = useState<'profile' | 'finals'>('profile');
   const [sceneCategory, setSceneCategory] = useState('全部');
   const categories = ['全部', ...Array.from(new Set(assets.scenes.map(s => s.category).filter((c): c is string => !!c)))];
   const regions = Array.from(new Set(assets.scenes.map(s => s.region).filter((r): r is string => !!r)));
   const visibleScenes = sceneCategory === '全部' ? assets.scenes : assets.scenes.filter(s => s.category === sceneCategory);
   return <Frame><FramePanel className="space-y-7 p-5 text-sm leading-relaxed sm:p-6">
-    {view === 'library' && <div className="grid gap-6 sm:grid-cols-[minmax(140px,30%)_1fr]">
-      <img className="max-h-80 w-full rounded-xl object-cover object-top" src={persona.portrait_url} alt="小礼标准立绘" />
-      <div>
-        <h2 className="text-xl font-semibold">小礼 · {persona.name}</h2>
-        <p className="mb-4 text-muted-foreground">{persona.role}</p>
-        <ul className="space-y-2">{assets.signature.map(item => <li key={item}>{item}</li>)}</ul>
-        <details className="mt-4"><summary className="cursor-pointer font-medium">小礼的人设与讲述方式</summary>
-          {assets.traits.map(item => <p key={item} className="mt-2">{item}</p>)}
-        </details>
+    {view === 'library' && <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+        <div className="inline-flex flex-wrap items-center gap-2" role="tablist" aria-label="小礼档案视图">
+          <Button
+            type="button"
+            role="tab"
+            size="sm"
+            aria-selected={libraryTab === 'profile'}
+            variant={libraryTab === 'profile' ? 'default' : 'outline'}
+            onClick={() => setLibraryTab('profile')}
+          >
+            <Sparkles className="size-4" />
+            IP 形象档案
+          </Button>
+          <Button
+            type="button"
+            role="tab"
+            size="sm"
+            aria-selected={libraryTab === 'finals'}
+            variant={libraryTab === 'finals' ? 'default' : 'outline'}
+            onClick={() => setLibraryTab('finals')}
+          >
+            <Film className="size-4" />
+            决赛主片《这一手，你先》
+          </Button>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {libraryTab === 'profile' ? '宋韵青瓷美学 · 人设声线与 IP 矩阵' : '60 秒 · 17 镜 · 三幕故事板与一键精剪导入'}
+        </span>
       </div>
+      {libraryTab === 'profile' ? (
+        <QuyouliProfile
+          persona={persona}
+          assets={assets}
+          richPersona={richPersona}
+          voice={voice}
+          onVoice={onVoice}
+          onImportClip={onImportClip}
+          onOpenFinals={() => setLibraryTab('finals')}
+        />
+      ) : (
+        <FinalsStoryboard finals={finals} assets={assets} onImportClip={onImportClip} />
+      )}
     </div>}
     {view === 'voices' && <section><h3 className="text-base font-semibold">声音试听</h3>
       <p className="my-2 text-muted-foreground">{assets.voice_style}。选择音色只影响新批次。</p>
