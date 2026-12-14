@@ -145,7 +145,8 @@ def test_cli_error_redaction(monkeypatch):
     assert 'private' not in str(exc.value)
 
 
-def test_cli_timeout(monkeypatch, tmp_path):
+@pytest.mark.parametrize('timeout, minutes', [(120, 2), (300, 5)])
+def test_cli_timeout(monkeypatch, tmp_path, timeout, minutes):
     class Stuck:
         pid = 1
         killed = False
@@ -153,14 +154,15 @@ def test_cli_timeout(monkeypatch, tmp_path):
         def __exit__(self, *_): pass
         def communicate(self, *a, **kw):
             if not self.killed:
-                raise subprocess.TimeoutExpired('fixture', 120)
+                assert kw['timeout'] == timeout
+                raise subprocess.TimeoutExpired('fixture', timeout)
             return b'', b''
         def kill(self): self.killed = True
     stuck = Stuck()
     monkeypatch.setattr(subprocess, 'Popen', lambda *a, **kw: stuck)
     monkeypatch.setattr(local_harness.os, 'killpg', lambda *_: stuck.kill(), raising=False)
-    with pytest.raises(ServiceError, match='停止'):
-        local_harness._invoke(['fixture'], 'message', tmp_path, 'claude')
+    with pytest.raises(ServiceError, match=f'超过 {minutes} 分钟'):
+        local_harness._invoke(['fixture'], 'message', tmp_path, 'claude', timeout=timeout)
     assert stuck.killed
 
 

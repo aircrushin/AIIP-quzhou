@@ -322,7 +322,8 @@ def _invoke(args: list[str], prompt: str, work: Path, provider: Harness, *, time
         except subprocess.TimeoutExpired:
             _kill_process(process)
             process.communicate()
-            raise ServiceError('策划超过两分钟，已停止。请缩短要求或改用本地编排。') from None
+            limit = f'{timeout / 60:g} 分钟' if timeout >= 60 else f'{timeout:g} 秒'
+            raise ServiceError(f'策划超过 {limit}，已停止。请缩短要求或改用本地编排。') from None
     if process.returncode:
         raise _error_for_exit(provider, err + out)
     return out
@@ -337,6 +338,7 @@ def ask(
     mode: AgentMode = 'sandbox',
     workspace: Path | None = None,
     session_id: str | None = None,
+    timeout: float | None = None,
 ) -> dict:
     exe = _binary(provider)
     chosen_model = normalize_model(model)
@@ -345,7 +347,8 @@ def ask(
     if chosen_mode == 'sandbox' and chosen_session:
         raise ServiceError('只读沙箱模式不支持续接原生会话，请切换至工作区模式。')
     spec = json.dumps(schema, ensure_ascii=False, separators=(',', ':'))
-    timeout = _TIMEOUT_SECONDS if chosen_mode == 'sandbox' else _WORKSPACE_TIMEOUT_SECONDS
+    if timeout is None:
+        timeout = _TIMEOUT_SECONDS if chosen_mode == 'sandbox' else _WORKSPACE_TIMEOUT_SECONDS
     try:
         with tempfile.TemporaryDirectory(prefix='studio-brief-') as tmp:
             tmp_dir = Path(tmp)
