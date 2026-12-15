@@ -1,3 +1,4 @@
+import { parseCampaignEvent, type CampaignEvent } from './campaign-stream';
 import {
   STUDIO_OFFLINE_MESSAGE,
   StudioOfflineError,
@@ -87,7 +88,6 @@ type ChatAction =
   | 'models'
   | 'preview'
   | 'plan'
-  | 'campaign'
   | 'render'
   | 'history/list'
   | 'history/get'
@@ -95,7 +95,6 @@ type ChatAction =
   | 'history/delete';
 
 function chatTimeoutMs(action: ChatAction, payload: object): number {
-  if (action === 'campaign') return 315_000; // Backend gives Claude up to five minutes.
   if (action !== 'plan') return 18_000;
   const mode = (payload as { mode?: unknown }).mode;
   return typeof mode === 'string' && mode !== 'sandbox' ? 315_000 : 135_000;
@@ -112,7 +111,6 @@ function chatRequest<T>(action: ChatAction, payload: object, token: string, revi
   });
 }
 
-export const planClaudeCampaign = <T>(payload: object, token: string) => chatRequest<T>('campaign', payload, token);
 export const checkPlanners = (token: string) => chatRequest<Connections>('status', {}, token);
 export const fetchPlannerModels = (token: string) => chatRequest<AgentModelCatalog>('models', {}, token);
 export const previewShots = (payload: ReturnType<typeof planPayload>, token: string) => chatRequest<ModelPreview>('preview', payload, token);
@@ -146,20 +144,40 @@ export const updateChatHistoryRecord = (
 export const deleteChatHistoryRecord = (provider: Planner, recordId: string, token = '') =>
   chatRequest<{ deleted: boolean; provider: Planner; record_id: string }>('history/delete', { provider, record_id: recordId }, token);
 
-export async function streamShots(
+export function streamShots(
   payload: ReturnType<typeof planPayload>,
   token: string,
   reviewed: string | undefined,
   onEvent: (event: HarnessEvent) => void,
   signal?: AbortSignal,
 ): Promise<Reply> {
-  const mode = (payload as { mode?: string }).mode;
-  const workspaceMode = Boolean(mode && mode !== 'sandbox');
-  const timeout = AbortSignal.timeout(workspaceMode ? 315_000 : 135_000);
+  return streamLocal<Reply>('stream', payload, token, (event, data) => {
+    if (event === 'trace') onEvent(data as HarnessEvent);
+  }, payload.mode ? 315_000 : 135_000, signal, reviewed);
+}
+
+export function streamCampaign(
+  payload: Omit<Parameters<typeof planCampaign>[0], 'ai'>,
+  token: string,
+  onEvent: (event: CampaignEvent) => void,
+  signal: AbortSignal,
+) {
+  return streamLocal<import('./campaign').Draft>('campaign', payload, token, (event, data) => {
+    const parsed = parseCampaignEvent(event, data);
+    if (parsed) onEvent(parsed);
+  }, 315_000, signal);
+}
+
+async function streamLocal<T>(
+  route: 'stream' | 'campaign', payload: object, token: string,
+  onEvent: (event: string, data: object) => void, timeoutMs: number,
+  signal?: AbortSignal, reviewed?: string,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let response: Response;
   try {
-    response = await fetch('/local/chat/stream', {
+    response = await fetch(`/local/chat/${route}`, {
       method: 'POST',
       redirect: 'error',
       mode: 'same-origin',
@@ -175,6 +193,7 @@ export async function streamShots(
     });
   } catch (error) {
     if (signal?.aborted) throw new ChatStreamError('已停止本次模型调用。');
+    if (timeout.aborted) throw new ChatStreamError('等待模型响应超时，请稍后重试。');
     if (error instanceof StudioOfflineError) throw error;
     throw new StudioOfflineError();
   }
@@ -201,22 +220,22 @@ export async function streamShots(
   if (!reader) throw new Error('浏览器不支持流式响应读取。');
   const decoder = new TextDecoder();
   let buffer = '';
-  let finalReply: Reply | null = null;
+  let finalReply: T | null = null;
   let streamErr: ChatStreamError | null = null;
 
   const handleFrame = (frame: string) => {
     const parsed = parseSseFrame(frame);
-    if (!parsed) return;
-    if (parsed.event === 'trace' && parsed.data && typeof parsed.data === 'object') {
-      onEvent(parsed.data as HarnessEvent);
-    } else if (parsed.event === 'done' && parsed.data && typeof parsed.data === 'object') {
-      finalReply = parsed.data as Reply;
-    } else if (parsed.event === 'error' && parsed.data && typeof parsed.data === 'object') {
+    if (!parsed?.data || typeof parsed.data !== 'object') return;
+    if (parsed.event === 'done') {
+      finalReply = parsed.data as T;
+    } else if (parsed.event === 'error') {
       const obj = parsed.data as { error?: unknown; trace?: AgentTrace };
       streamErr = new ChatStreamError(
         typeof obj.error === 'string' ? obj.error : '模型未能完成编排。',
         obj.trace,
       );
+    } else if (parsed.event !== 'heartbeat') {
+      onEvent(parsed.event, parsed.data);
     }
   };
 
@@ -236,6 +255,7 @@ export async function streamShots(
     if (buffer.trim()) handleFrame(buffer);
   } catch (error) {
     if (signal?.aborted) throw new ChatStreamError('已停止本次模型调用。');
+    if (timeout.aborted) throw new ChatStreamError('等待模型响应超时，请稍后重试。');
     throw error;
   } finally {
     reader.releaseLock();

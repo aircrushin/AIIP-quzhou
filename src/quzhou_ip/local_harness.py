@@ -825,7 +825,8 @@ class _StreamTracker:
 def _invoke_stream(args: list[str], prompt: str, work: Path, provider: Harness,
                    tracker: _StreamTracker, cancel_event: threading.Event | None = None,
                    *, timeout: float = _TIMEOUT_SECONDS,
-                   max_stream_bytes: int = _MAX_STREAM_BYTES) -> None:
+                   max_stream_bytes: int = _MAX_STREAM_BYTES,
+                   on_tick: Callable[[], None] | None = None) -> None:
     events_q: queue.Queue[tuple[str, bytes | None]] = queue.Queue()
     diagnostic = bytearray()
     total_bytes = 0
@@ -858,6 +859,8 @@ def _invoke_stream(args: list[str], prompt: str, work: Path, provider: Harness,
         deadline = time.monotonic() + timeout
         closed = 0
         while closed < 2:
+            if on_tick:
+                on_tick()
             if cancel_event and cancel_event.is_set():
                 _kill_process(process)
                 process.wait(timeout=3)
@@ -911,6 +914,8 @@ def stream(
     session_id: str | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
     cancel_event: threading.Event | None = None,
+    timeout: float | None = None,
+    on_tick: Callable[[], None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run the local CLI with structured streaming events and return (result, trace)."""
     exe = _binary(provider)
@@ -920,7 +925,8 @@ def stream(
     if chosen_mode == 'sandbox' and chosen_session:
         raise ServiceError('只读沙箱模式不支持续接原生会话，请切换至工作区模式。')
     spec = json.dumps(schema, ensure_ascii=False, separators=(',', ':'))
-    timeout = _TIMEOUT_SECONDS if chosen_mode == 'sandbox' else _WORKSPACE_TIMEOUT_SECONDS
+    if timeout is None:
+        timeout = _TIMEOUT_SECONDS if chosen_mode == 'sandbox' else _WORKSPACE_TIMEOUT_SECONDS
     max_bytes = _MAX_STREAM_BYTES if chosen_mode == 'sandbox' else _MAX_WORKSPACE_STREAM_BYTES
     tracker: _StreamTracker | None = None
     try:
@@ -946,7 +952,7 @@ def stream(
             )
             _invoke_stream(
                 args, prompt, work, provider, tracker,
-                cancel_event=cancel_event, timeout=timeout, max_stream_bytes=max_bytes,
+                cancel_event=cancel_event, timeout=timeout, max_stream_bytes=max_bytes, on_tick=on_tick,
             )
             if provider == 'claude':
                 if tracker.result_is_error or not isinstance(tracker.structured_result, dict):

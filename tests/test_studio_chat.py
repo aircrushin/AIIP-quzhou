@@ -467,6 +467,96 @@ def _parse_sse(text: str) -> list[tuple[str, dict]]:
     return frames
 
 
+def test_campaign_stream_only_sends_copy_before_validated_result(server, monkeypatch, tmp_path):
+    binary = tmp_path / 'claude-campaign'
+    release = tmp_path / 'release'
+    binary.write_text(f'''#!/usr/bin/env python3
+import json, sys, time
+from pathlib import Path
+args = sys.argv[1:]
+assert '--include-partial-messages' in args and args[args.index('--tools') + 1] == ''
+sys.stdin.read()
+def out(obj):
+    print(json.dumps(obj, ensure_ascii=False), flush=True)
+def event(kind, **data):
+    out(dict(type='stream_event', event=dict(type=kind, **data)))
+event('message_start', message={{'id': 'm1'}})
+event('content_block_start', index=0, content_block={{'type': 'thinking', 'thinking': 'private thinking'}})
+event('content_block_start', index=1, content_block={{'type': 'tool_use', 'name': 'StructuredOutput'}})
+event('content_block_delta', index=1, delta={{'type': 'input_json_delta', 'partial_json': '{{"weibo":{{"title":"城门'}})
+release = Path({str(release)!r})
+while not release.is_file():
+    time.sleep(.03)
+copy = dict(title='城门下等你', caption_body='一起看水亭门夜景。', spoken_script='小礼带你逛',
+            cover_headline='夜游', cover_subheadline='水亭门')
+out(dict(type='result', subtype='success', structured_output={{'weibo': copy}}))
+''', encoding='utf-8')
+    binary.chmod(0o700)
+    monkeypatch.setattr(local_harness, '_binary', lambda _: str(binary))
+    path = '/local/chat/campaign'
+    headers = {'Accept': 'text/event-stream'}
+    payload = {'draft': {'custom_brief': '水亭门夜游'}, 'targets': ['weibo']}
+    assert server.post(path, headers={**headers, 'Origin': 'https://example.org'}, json=payload).status_code == 403
+    assert server.post(path, headers={**headers, 'X-Studio-Token': ''}, json=payload).status_code == 401
+    with server.stream('POST', path, headers=headers, json=payload) as response:
+        try:
+            assert response.headers['content-type'].startswith('text/event-stream')
+            parts = response.iter_lines()
+            initial = '\n'.join(next(parts) for _ in range(9))
+            assert _parse_sse(initial) == [
+                ('phase', {'phase': 'preparing'}), ('phase', {'phase': 'writing'}),
+                ('copy', {'channel': 'weibo', 'fields': {'title': '城门'}}),
+            ]
+            assert server.post(path, headers=headers, json=payload).status_code == 409
+        finally:
+            release.touch()
+        tail = _parse_sse('\n'.join(parts))
+    assert [name for name, _ in tail] == ['copy', 'phase', 'done']
+    assert tail[-2][1] == {'phase': 'checking'}
+    draft = tail[-1][1]
+    assert len(draft['scripts']) == 6 and draft['scripts']['weibo']['title'] == '城门下等你'
+
+
+def test_campaign_disconnect_cancels_silent_cli_and_releases_slot(server, monkeypatch, tmp_path):
+    binary = tmp_path / 'claude-silent'
+    started = tmp_path / 'pid'
+    binary.write_text(f'''#!/usr/bin/env python3
+import os, sys, time
+from pathlib import Path
+sys.stdin.read()
+Path({str(started)!r}).write_text(str(os.getpid()))
+time.sleep(30)
+''', encoding='utf-8')
+    binary.chmod(0o700)
+    monkeypatch.setattr(local_harness, '_binary', lambda _: str(binary))
+    monkeypatch.setattr(local_harness, 'status', lambda _: 'ready')
+    with server.stream('POST', '/local/chat/campaign', headers={'Accept': 'text/event-stream'},
+                       json={'draft': {'topic_id': 'ancient_city_night'}}) as response:
+        assert 'event: heartbeat' in response.iter_lines()
+        pid = int(started.read_text())
+        os.kill(pid, 0)
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        reopened = server.post('/local/chat/status', json={})
+        if reopened.status_code != 409:
+            break
+        time.sleep(.1)
+    assert reopened.status_code == 200
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+def test_campaign_stream_validation_failure_never_sends_done(server, monkeypatch):
+    def invalid(*args, **kwargs):
+        return {'douyin': {'title': '只有标题'}}, {'private': 'never send trace'}
+
+    monkeypatch.setattr(local_harness, 'stream', invalid)
+    frames = _parse_sse(server.post('/local/chat/campaign', headers={'Accept': 'text/event-stream'},
+                                   json={'draft': {'topic_id': 'ancient_city_night'}}).text)
+    assert [name for name, _ in frames] == ['phase', 'phase', 'copy', 'phase', 'error']
+    assert '原稿已保留' in frames[-1][1]['error']
+
+
 @pytest.mark.parametrize('provider', ['claude', 'codex'])
 def test_stream_endpoint_emits_full_sandboxed_trace(server, monkeypatch, tmp_path, provider):
     binary = tmp_path / f'{provider}-stream'

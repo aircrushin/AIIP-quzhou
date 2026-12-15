@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { jobSettings, type Settings } from '@/lib/ai-settings';
-import { planCampaign, planClaudeCampaign } from '@/lib/api';
-import type { Draft } from '@/lib/campaign';
+import { planCampaign, streamCampaign } from '@/lib/api';
+import type { CampaignEvent } from '@/lib/campaign-stream';
 
 type Method = 'claude' | 'cloud' | 'local';
 
@@ -17,16 +17,16 @@ export function useCampaignPlanner(settings: Settings, allowClaude: boolean, loc
     </select>
   ) : <a href="#settings" className="hover:underline">本地模板 · 配置文案服务</a>;
 
-  function plan(request: Omit<Parameters<typeof planCampaign>[0], 'ai'>, names: string) {
+  function prepare(request: Omit<Parameters<typeof planCampaign>[0], 'ai'>, names: string) {
     const token = settings.token.trim();
     if (method === 'local') {
       if (request.instruction) throw new Error(allowClaude ? '自由润色请切换到 Claude Code。' : '自由润色请配置文案服务并选择云端。');
-      return planCampaign({ ...request, ai: { copy_provider: 'template' } }, token);
+      return () => planCampaign({ ...request, ai: { copy_provider: 'template' } }, token);
     }
     const destination = method === 'claude' ? 'Claude Code' : `${settings.copy_provider}（${settings.copy_api || settings.copy_model}）`;
     if (!window.confirm(`将选题、${names}文稿和本次要求发送至 ${destination}，可能消耗额度。确认发送？`)) return null;
-    if (method === 'claude') return planClaudeCampaign<Draft>(request, token);
-    return planCampaign({ ...request, ai: jobSettings({ ...settings, skip: true, macLocal: false }, '') }, token);
+    if (method === 'claude') return (emit: (event: CampaignEvent) => void, signal: AbortSignal) => streamCampaign(request, token, emit, signal);
+    return () => planCampaign({ ...request, ai: jobSettings({ ...settings, skip: true, macLocal: false }, '') }, token);
   }
-  return { selector, plan };
+  return { selector, prepare, method };
 }

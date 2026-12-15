@@ -558,6 +558,9 @@ def create_studio_server(
                         if not isinstance(payload, dict) or 'ai' in payload:
                             raise ServiceError('请检查六端策划请求。')
                         from .claude_campaign import plan_campaign
+                        if 'text/event-stream' in self.headers.get('Accept', ''):
+                            self._stream_campaign(payload, plan_campaign)
+                            return
                         result = plan_campaign(payload, root)
                     else:
                         chat_req = studio_chat.ChatRequest.model_validate(payload)
@@ -588,14 +591,43 @@ def create_studio_server(
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 return False
 
-        def _stream_chat(self, request: studio_chat.ChatRequest, assets: dict,
-                         names: dict[str, dict[str, str]] | None, outbound: dict | None) -> None:
+        def _start_sse(self) -> None:
             self.send_response(HTTPStatus.OK)
             self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Accel-Buffering', 'no')
             self.send_header('Connection', 'close')
             self.end_headers()
+
+        def _stream_campaign(self, payload: dict, plan_campaign) -> None:
+            self._start_sse()
+            cancel = threading.Event()
+            next_heartbeat = time.monotonic() + 2
+
+            def emit(name: str, data: dict) -> None:
+                if not cancel.is_set() and not self._send_sse(name, data):
+                    cancel.set()
+
+            def heartbeat() -> None:
+                nonlocal next_heartbeat
+                if time.monotonic() >= next_heartbeat:
+                    emit('heartbeat', {})
+                    next_heartbeat = time.monotonic() + 2
+
+            emit('phase', {'phase': 'preparing'})
+            if cancel.is_set():
+                return
+            try:
+                result = plan_campaign(payload, root, emit=emit, cancel_event=cancel, on_tick=heartbeat)
+                emit('done', result)
+            except ServiceError as exc:
+                emit('error', {'error': str(exc)})
+            except Exception:
+                emit('error', {'error': '本机起稿未完成，请检查素材或重新检测 CLI。'})
+
+        def _stream_chat(self, request: studio_chat.ChatRequest, assets: dict,
+                         names: dict[str, dict[str, str]] | None, outbound: dict | None) -> None:
+            self._start_sse()
             cancel = threading.Event()
 
             def emit(event: dict[str, Any]) -> None:
