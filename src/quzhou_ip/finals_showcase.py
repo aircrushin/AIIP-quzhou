@@ -208,12 +208,13 @@ def _resolve_asset_urls(root: Path) -> dict[str, Any]:
 def parse_finals_markdown(
     md_text: str,
     srt_entries: list[dict[str, Any]] | None = None,
-    root: Path = PROJECT_ROOT,
+    root: Path | None = None,
 ) -> dict[str, Any]:
     """Parse docs/finals/quyouli_60s.md (and optional SRT entries) into structured showcase data."""
+    resolved_root = root or PROJECT_ROOT
     lines = md_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     subtitles = list(srt_entries or [])
-    assets = _resolve_asset_urls(root)
+    assets = _resolve_asset_urls(resolved_root)
 
     title = "《这一手，你先》"
     subtitle = "衢有礼 · 决赛主片分镜"
@@ -419,20 +420,22 @@ def parse_finals_markdown(
     }
 
 
-def load_finals_showcase(root: Path = PROJECT_ROOT) -> dict[str, Any]:
+def load_finals_showcase(root: Path | None = None) -> dict[str, Any]:
     """Load and parse the QuYouli 60s finals film storyboard & SRT subtitles."""
-    script_path = root / FINALS_SCRIPT_REL
-    srt_path = root / FINALS_SRT_REL
+    resolved_root = root or PROJECT_ROOT
+    script_path = resolved_root / FINALS_SCRIPT_REL
+    srt_path = resolved_root / FINALS_SRT_REL
     srt_entries = parse_srt(srt_path.read_text(encoding="utf-8")) if srt_path.exists() else []
     if not script_path.exists():
-        return parse_finals_markdown("", srt_entries=srt_entries, root=root)
+        return parse_finals_markdown("", srt_entries=srt_entries, root=resolved_root)
     md_text = script_path.read_text(encoding="utf-8")
-    return parse_finals_markdown(md_text, srt_entries=srt_entries, root=root)
+    return parse_finals_markdown(md_text, srt_entries=srt_entries, root=resolved_root)
 
 
-def load_rich_persona(root: Path = PROJECT_ROOT) -> dict[str, Any]:
+def load_rich_persona(root: Path | None = None) -> dict[str, Any]:
     """Load the complete QuYouli IP persona profile from config/ip_persona.yaml."""
-    raw = load_persona(root=root)
+    resolved_root = root or PROJECT_ROOT
+    raw = load_persona(root=resolved_root)
     appearance = raw.get("appearance") or {}
     palette_raw = appearance.get("palette") or {}
     voice = raw.get("voice") or {}
@@ -452,8 +455,8 @@ def load_rich_persona(root: Path = PROJECT_ROOT) -> dict[str, Any]:
         if palette_raw.get(f"{key}_hex")
     ]
 
-    portrait = root / "assets" / "avatar" / "quyouli_real.png"
-    illustrated = root / "assets" / "avatar" / "quyouli_portrait.png"
+    portrait = resolved_root / "assets" / "avatar" / "quyouli_real.png"
+    illustrated = resolved_root / "assets" / "avatar" / "quyouli_portrait.png"
 
     return {
         "ip_id": str(raw.get("ip_id") or "quzhou-nan-kong-quliyou"),
@@ -463,8 +466,8 @@ def load_rich_persona(root: Path = PROJECT_ROOT) -> dict[str, Any]:
         "nickname": str(raw.get("nickname") or "小礼 / 有礼官"),
         "role": str(raw.get("role") or "衢州文旅 AI 数字人首席礼遇官"),
         "positioning": str(raw.get("positioning") or "").strip(),
-        "portrait_url": _safe_rel_url(portrait, root) if portrait.exists() else "",
-        "illustrated_portrait_url": _safe_rel_url(illustrated, root) if illustrated.exists() else "",
+        "portrait_url": _safe_rel_url(portrait, resolved_root) if portrait.exists() else "",
+        "illustrated_portrait_url": _safe_rel_url(illustrated, resolved_root) if illustrated.exists() else "",
         "appearance": {
             "style": str(appearance.get("style") or "").strip(),
             "palette": palette,
@@ -502,3 +505,6 @@ def load_rich_persona(root: Path = PROJECT_ROOT) -> dict[str, Any]:
             {"name": str(raw.get("name") or "衢有礼"), "role": "24 岁新中式青年数字礼遇官 · 口播 / 种草 / 导览", "current": True},
         ],
     }
+
+
+load_ip_profile = load_rich_persona

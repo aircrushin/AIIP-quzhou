@@ -5,6 +5,7 @@ from pathlib import Path
 from quzhou_ip.config_loader import PROJECT_ROOT, load_action_library, load_broll_library
 from quzhou_ip.finals_showcase import (
     load_finals_showcase,
+    load_ip_profile,
     load_rich_persona,
     parse_dialogue_lines,
     parse_srt,
@@ -139,3 +140,8 @@ def test_load_rich_persona_returns_complete_quyouli_identity() -> None:
     assert len(persona["personality"]["catchphrases"]["closing"]) >= 3
     assert len(persona["compliance_guardrails"]) >= 4
     assert any(m["current"] and m["name"] == "衢有礼" for m in persona["ip_matrix"])
+
+
+def test_default_none_root_and_load_ip_profile_alias() -> None:
+    assert load_ip_profile(None) == load_rich_persona(PROJECT_ROOT)
+    assert load_finals_showcase(None)["specs"]["shot_count"] == 17
