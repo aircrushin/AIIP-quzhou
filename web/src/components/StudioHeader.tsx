@@ -1,4 +1,4 @@
-import { Aperture, GalleryHorizontalEnd, Library, MessageCircle, Moon, Settings2, Sun, X } from 'lucide-react';
+import { Aperture, Clapperboard, GalleryHorizontalEnd, Library, MessageCircle, Moon, Settings2, Sun, X } from 'lucide-react';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import type { ReactNode } from 'react';
 import { Sidebar, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
@@ -8,6 +8,7 @@ import type { OverviewPayload } from '@/types/studio';
 
 const pages = {
   create: { label: '与小礼创作', icon: MessageCircle },
+  clip: { label: '单片精剪', icon: Clapperboard },
   history: { label: '我的作品', icon: GalleryHorizontalEnd },
   library: { label: 'IP 资产', icon: Library },
   settings: { label: '设置', icon: Settings2 },
@@ -25,7 +26,7 @@ export type StudioView = keyof typeof pages | keyof typeof subpages | AssetView;
 
 function sectionFor(view: StudioView): keyof typeof pages {
   if (isAssetView(view)) return 'library';
-  return view === 'create' || view === 'history' || view === 'settings' ? view : subpages[view];
+  return view === 'clip' || view === 'create' || view === 'history' || view === 'settings' ? view : subpages[view];
 }
 
 export function isAssetView(view: string): view is AssetView {
@@ -66,9 +67,10 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
   const persona = overview?.persona;
   const close = () => setOpenMobile(false);
   const page = sectionFor(view);
+  const canClip = Boolean(overview?.capabilities.local_chat && overview.library);
   const navItem = (id: keyof typeof pages) => {
     const { label, icon: Icon } = pages[id];
-    const target = id === 'create' && overview?.capabilities.local_chat && overview.library ? 'chat' : id;
+    const target = id === 'create' ? 'chat' : id;
     return (
       <a key={id} href={`#${target}`} onClick={close} aria-current={page === id ? 'page' : undefined}
         title={label} aria-label={label} className={`flex h-10 shrink-0 items-center gap-3 rounded-lg text-sm transition-colors hover:bg-sidebar-accent focus-visible:outline-2 aria-[current=page]:bg-sidebar-primary aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-primary-foreground ${compact ? 'justify-center' : 'px-3'}`}>
@@ -88,6 +90,7 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
         </div>
         <nav aria-label="工坊导航" className={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-4 ${compact ? 'px-2' : 'px-3'}`}>
           {navItem('create')}
+          {canClip && navItem('clip')}
           {navItem('history')}
           {navItem('library')}
         </nav>
@@ -97,23 +100,13 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
   );
 }
 
-export function WorkspaceBar({ studioLink, theme, onToggleTheme, view, overview }: Props) {
+export function WorkspaceBar({ studioLink, theme, onToggleTheme, view }: Props) {
   const { isMobile, open } = useSidebar();
   const toggleLabel = theme === 'dark' ? '切换浅色外观' : '切换深色外观';
   return (
     <header className="sticky top-0 z-20 flex h-15 shrink-0 items-center gap-2 sm:gap-3 border-b bg-background px-4 sm:px-6">
       <SidebarTrigger aria-label={isMobile || !open ? '展开导航' : '收起导航'} title="切换导航 (⌘/Ctrl+B)" />
-      <h1 className={`shrink-0 border-s ps-3 text-base font-semibold ${sectionFor(view) === 'create' && overview?.capabilities.local_chat && overview.library ? 'max-md:sr-only' : ''}`}>{pages[sectionFor(view)].label}</h1>
-      {(view === 'chat' || view === 'create') && overview?.capabilities.local_chat && overview.library && (
-        <nav aria-label="创作方式" className="flex shrink-0 rounded-lg bg-muted p-1 text-xs sm:ms-3 sm:text-sm">
-          {([['chat', '对话创作'], ['create', '六端策划']] as const).map(([id, label]) => (
-            <a key={id} href={`#${id}`} aria-current={view === id ? 'page' : undefined}
-              className="rounded-md px-2 py-1.5 text-muted-foreground hover:text-foreground aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:px-3">
-              {label}
-            </a>
-          ))}
-        </nav>
-      )}
+      <h1 className="shrink-0 border-s ps-3 text-base font-semibold">{pages[sectionFor(view)].label}</h1>
       <span role="status" className="ml-auto flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
         <span className={`size-2 rounded-full ${studioLink === 'online' ? 'bg-success' : 'bg-muted-foreground'}`} />
         <span className="max-md:sr-only">{studioLink === 'online' ? '本机工坊在线' : studioLink === 'offline' ? '工坊离线' : '正在连接'}</span>

@@ -56,7 +56,22 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-import { parseSseFrame, type AgentModelCatalog, type AgentTrace, type ChatRender, type Connections, type HarnessEvent, type ModelPreview, type Reply, type planPayload } from '@/lib/chat';
+import {
+  parseSseFrame,
+  type AgentModelCatalog,
+  type AgentTrace,
+  type ChatDraft,
+  type ChatRender,
+  type Connections,
+  type HarnessEvent,
+  type HarnessHistoryListing,
+  type HarnessHistoryRecord,
+  type HarnessHistorySummary,
+  type ModelPreview,
+  type Planner,
+  type Reply,
+  type planPayload,
+} from '@/lib/chat';
 
 export class ChatStreamError extends Error {
   trace?: AgentTrace;
@@ -67,13 +82,26 @@ export class ChatStreamError extends Error {
   }
 }
 
-function chatTimeoutMs(action: 'status' | 'models' | 'preview' | 'plan' | 'render', payload: object): number {
+type ChatAction =
+  | 'status'
+  | 'models'
+  | 'preview'
+  | 'plan'
+  | 'campaign'
+  | 'render'
+  | 'history/list'
+  | 'history/get'
+  | 'history/update'
+  | 'history/delete';
+
+function chatTimeoutMs(action: ChatAction, payload: object): number {
+  if (action === 'campaign') return 315_000; // Backend gives Claude up to five minutes.
   if (action !== 'plan') return 18_000;
   const mode = (payload as { mode?: unknown }).mode;
   return typeof mode === 'string' && mode !== 'sandbox' ? 315_000 : 135_000;
 }
 
-function chatRequest<T>(action: 'status' | 'models' | 'preview' | 'plan' | 'render', payload: object, token: string, reviewed?: string) {
+function chatRequest<T>(action: ChatAction, payload: object, token: string, reviewed?: string) {
   return requestJson<T>(`/local/chat/${action}`, {
     method: 'POST', redirect: 'error', mode: 'same-origin',
     headers: {
@@ -84,6 +112,7 @@ function chatRequest<T>(action: 'status' | 'models' | 'preview' | 'plan' | 'rend
   });
 }
 
+export const planClaudeCampaign = <T>(payload: object, token: string) => chatRequest<T>('campaign', payload, token);
 export const checkPlanners = (token: string) => chatRequest<Connections>('status', {}, token);
 export const fetchPlannerModels = (token: string) => chatRequest<AgentModelCatalog>('models', {}, token);
 export const previewShots = (payload: ReturnType<typeof planPayload>, token: string) => chatRequest<ModelPreview>('preview', payload, token);
@@ -99,6 +128,23 @@ export const providerSettings = (token: string, update: ProviderUpdate = {}) =>
   });
 
 export const renderChat = (payload: ChatRender, token: string) => chatRequest<StudioJob>('render', payload, token);
+export const fetchChatHistory = (provider?: Planner, token = '') =>
+  chatRequest<HarnessHistoryListing>('history/list', provider ? { provider } : {}, token);
+export const fetchChatHistoryRecord = (provider: Planner, recordId: string, token = '') =>
+  chatRequest<HarnessHistoryRecord>('history/get', { provider, record_id: recordId }, token);
+export const updateChatHistoryRecord = (
+  payload: {
+    provider: Planner;
+    record_id: string;
+    draft?: ChatDraft;
+    title?: string;
+    platform?: string;
+    cli_session_id?: string;
+  },
+  token = '',
+) => chatRequest<{ record_id: string; provider: Planner; file_path: string; summary: HarnessHistorySummary }>('history/update', payload, token);
+export const deleteChatHistoryRecord = (provider: Planner, recordId: string, token = '') =>
+  chatRequest<{ deleted: boolean; provider: Planner; record_id: string }>('history/delete', { provider, record_id: recordId }, token);
 
 export async function streamShots(
   payload: ReturnType<typeof planPayload>,
@@ -228,6 +274,19 @@ export function fetchCampaignDetail(campaignId: string): Promise<CampaignDetail>
 
 export function fetchJobStatus(jobId: string): Promise<StudioJob> {
   return requestJson<StudioJob>(`/api/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export function planCampaign(payload: {
+  draft: import('./campaign').Source | import('./campaign').Draft;
+  targets?: string[];
+  instruction?: string;
+  ai?: ReturnType<typeof import('./ai-settings').jobSettings>;
+}, token: string) {
+  return requestJson<import('./campaign').Draft>('/api/plan', {
+    method: 'POST', signal: AbortSignal.timeout(130_000),
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function startGenerateJob(payload: GenerateRequest, token = ''): Promise<StudioJob> {

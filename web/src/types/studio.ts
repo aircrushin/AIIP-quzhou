@@ -1,3 +1,5 @@
+import type { FinalsShowcase, RichPersonaDetail } from '@/lib/finals';
+
 export interface PersonaInfo {
   name: string;
   brand_slogan: string;
@@ -10,7 +12,10 @@ export interface CapabilitiesInfo {
   chat_preview?: boolean;
   chat_stream?: boolean;
   chat_workspace?: boolean;
+  chat_history?: boolean;
+  chat_history_dir?: string;
   workspace_name?: string;
+  desktop_app?: boolean;
   macos?: boolean;
   macos_provider?: 'wav2lip' | 'local_preview';
   musetalk_ready: boolean;
@@ -40,6 +45,8 @@ export interface CampaignSummary {
 
 export interface OverviewPayload {
   persona: PersonaInfo;
+  rich_persona?: RichPersonaDetail;
+  finals?: FinalsShowcase;
   library?: Library;
   capabilities: CapabilitiesInfo;
   topics: TopicItem[];
@@ -124,6 +131,7 @@ export interface StudioJob {
 }
 
 export interface GenerateRequest {
+  draft?: import('../lib/campaign').Draft;
   ai: ReturnType<typeof import('@/lib/ai-settings').jobSettings>;
   skip_video: boolean;
   topic_id: string | null;

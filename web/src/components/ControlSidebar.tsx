@@ -24,10 +24,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsList, TabsTab, TabsPanel } from '@/components/ui/tabs';
 import { Spinner } from '@/components/ui/spinner';
-import { Textarea } from '@/components/ui/textarea';
-import type { CampaignSummary, StudioJob, TopicItem } from '@/types/studio';
+import type { CampaignSummary, StudioJob } from '@/types/studio';
 
 const VIDEO_PLATFORMS = [
   { value: 'douyin', label: '抖音', ratio: '9:16' },
@@ -50,22 +48,10 @@ const VOICE_PRESETS = [
   { value: 'soft_girl', label: '软萌清甜' },
 ];
 
-const topicArt: Record<string, string> = {
-  ancient_city_night: 'shuitingmen_night', xianla_food_tour: 'xianla_braised',
-  lanke_go_mountain: 'jianglang_mountain', longyou_kaihua_art: 'longyou_caves',
-};
-
 interface CreateProps {
   macos: boolean;
   settings: Settings;
   onSettings: (value: Settings) => void;
-  topics: TopicItem[];
-  selectedTopic: string;
-  onSelectTopic: (topicId: string) => void;
-  isCustom: boolean;
-  onCustomChange: (custom: boolean) => void;
-  customBrief: string;
-  onChangeBrief: (value: string) => void;
   videoPlatforms: string[];
   onTogglePlatform: (platform: string) => void;
   avatarProvider: string;
@@ -76,17 +62,10 @@ interface CreateProps {
   isJobRunning: boolean;
 }
 
-export function CreateWorkspace({
+export function GenerationOptions({
   macos,
   settings,
   onSettings,
-  topics,
-  selectedTopic,
-  onSelectTopic,
-  isCustom,
-  onCustomChange,
-  customBrief,
-  onChangeBrief,
   videoPlatforms,
   onTogglePlatform,
   avatarProvider,
@@ -97,59 +76,11 @@ export function CreateWorkspace({
   isJobRunning,
 }: CreateProps) {
   const engines = macos ? AVATAR_ENGINES.filter(engine => engine.value !== 'musetalk') : AVATAR_ENGINES;
-  const hasBrief = customBrief.trim().length > 0;
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_355px]">
-      <section className="min-w-0 space-y-6 rounded-2xl border bg-background p-5 sm:p-6">
-        <h2 className="text-xl font-semibold">今天，小礼带大家去哪儿？</h2>
-        <Tabs value={isCustom ? 'custom' : 'preset'} onValueChange={value => onCustomChange(value === 'custom')}>
-          <TabsList aria-label="选题方式">
-            <TabsTab value="preset">文旅选题</TabsTab>
-            <TabsTab value="custom">自定义选题</TabsTab>
-          </TabsList>
-          <TabsPanel value="preset" className="mt-3 grid grid-cols-2 gap-3">
-            {topics.map((topic) => {
-              const isSelected = topic.id === selectedTopic;
-              const shortTitle = topic.title.split('：')[0] || topic.title;
-              return (
-                <button
-                  key={topic.id}
-                  type="button"
-                  onClick={() => onSelectTopic(topic.id)}
-                  aria-pressed={isSelected}
-                className={`group flex min-w-0 cursor-pointer flex-col items-start overflow-hidden rounded-xl border text-left transition-colors ${
-                    isSelected
-                      ? 'border-primary bg-accent ring-1 ring-primary'
-                      : 'border-border bg-background hover:border-foreground/30 hover:bg-accent/35'
-                  }`}
-                >
-                  {topicArt[topic.id] && <img src={`/files/assets/broll/${topicArt[topic.id]}.jpg`} alt="" className="h-28 w-full object-cover sm:h-32" />}
-                  <span className="mx-3 mt-3 line-clamp-2 text-sm font-medium">
-                    {shortTitle}
-                  </span>
-                  <span className="mx-3 mt-1 mb-3 line-clamp-1 text-xs text-muted-foreground">
-                    {topic.category}
-                  </span>
-                </button>
-              );
-            })}
-          </TabsPanel>
-          <TabsPanel value="custom" className="mt-3 space-y-2">
-            <Label htmlFor="custom-brief">想让小礼介绍什么？</Label>
-            <Textarea
-              id="custom-brief"
-              required
-              rows={6}
-              value={customBrief}
-              onChange={event => onChangeBrief(event.target.value)}
-              placeholder="例如：周末带孩子去烂柯山，听小礼讲围棋的故事。"
-            />
-          </TabsPanel>
-        </Tabs>
-      </section>
       <section className="flex min-w-0 flex-col gap-5 rounded-2xl border bg-background p-5 sm:p-6">
-        <h2 className="text-base font-semibold">生成内容</h2>
+        <h2 className="text-base font-semibold">确认生成六端作品</h2>
+        <p className="text-sm text-muted-foreground">按画布定稿生成六端文案和封面，不再改写文案，不会自动发布。</p>
         <label className="flex items-center gap-2 text-xs font-medium">
           <Checkbox checked={settings.skip} onCheckedChange={skip => onSettings({ ...settings, skip })} />
           仅生成文案和封面
@@ -289,7 +220,7 @@ export function CreateWorkspace({
           size="lg"
           className="w-full"
           loading={isJobRunning}
-          disabled={isJobRunning || (isCustom && !hasBrief)}
+          disabled={isJobRunning}
           onClick={onGenerate}
         >
           <Sparkles className="size-4" />
@@ -297,7 +228,6 @@ export function CreateWorkspace({
             : settings.macEngine === 'wav2lip' ? '生成本地口型视频' : '生成本地预览视频'}
         </Button>
       </section>
-    </div>
   );
 }
 

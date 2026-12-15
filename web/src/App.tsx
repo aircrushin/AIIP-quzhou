@@ -1,9 +1,11 @@
 import { ChatStudio } from '@/components/ChatStudio';
-import { CHAT_JOB, type ChatRender } from '@/lib/chat';
+import { CampaignStudio } from '@/components/CampaignStudio';
+import type { Draft } from '@/lib/campaign';
+import { CHAT_JOB, type ChatState, type ChatRender } from '@/lib/chat';
 import { initialSettings, jobSettings } from '@/lib/ai-settings';
 import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { CampaignHistory, CreateWorkspace, JobStatus } from '@/components/ControlSidebar';
+import { CampaignHistory, GenerationOptions, JobStatus } from '@/components/ControlSidebar';
 import { AssetLibrary, Storyboard } from '@/components/Storyboard';
 import { ReviewStage } from '@/components/ReviewStage';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -47,10 +49,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [studioLink, setStudioLink] = useState<StudioLink>('checking');
-
-  const [selectedTopic, setSelectedTopic] = useState('ancient_city_night');
-  const [isCustom, setIsCustom] = useState(false);
-  const [customBrief, setCustomBrief] = useState('');
+  const [clip, setClip] = useState<{ id: number; state?: ChatState }>({ id: 0 });
   const [videoPlatforms, setVideoPlatforms] = useState<string[]>(['douyin']);
   const [avatarProvider, setAvatarProvider] = useState('minimax');
   const [settings, setSettings] = useState(initialSettings);
@@ -135,9 +134,6 @@ export default function App() {
         if (!window.location.hash && ov.capabilities.local_chat && ov.library) {
           window.location.replace('#chat');
         }
-        if (ov.topics.length > 0 && !ov.topics.some((topic) => topic.id === selectedTopic)) {
-          setSelectedTopic(ov.topics[0].id);
-        }
         const targetCampaignId =
           preferredCampaignId ||
           ov.campaigns.find((item) => item.has_actions && item.video_platforms.length > 0)
@@ -158,7 +154,7 @@ export default function App() {
         setLoading(false);
       }
     },
-    [loadCampaign, markStudioOffline, selectedTopic],
+    [loadCampaign, markStudioOffline],
   );
 
   useEffect(() => {
@@ -180,7 +176,7 @@ export default function App() {
               await loadCampaign(job.result.campaign_id, job.result.platform);
             } else {
               await loadStudio(job.result?.campaign_id);
-              if (currentView() === 'create' || (job.kind === 'chat' && currentView() === 'chat')) {
+              if (['create', 'chat'].includes(currentView()) || (job.kind === 'chat' && currentView() === 'clip')) {
                 window.location.hash = 'review';
               }
             }
@@ -259,19 +255,18 @@ export default function App() {
     });
   };
 
-  const handleGenerate = async () => {
-    const brief = isCustom ? customBrief.trim() : "";
-    if (isCustom && !brief) return;
+  const handleGenerate = async (draft: Draft) => {
     if (studioLink !== 'online') return;
     try {
       setSubmitting(true);
       const job = await startGenerateJob({
-        topic_id: brief ? null : selectedTopic,
-        custom_brief: brief || null,
+        draft,
+        topic_id: draft.topic_id ?? null,
+        custom_brief: draft.custom_brief ?? null,
         video_platforms: videoPlatforms.length > 0 ? videoPlatforms : ['douyin'],
         avatar_provider: settings.macLocal ? settings.macEngine : avatarProvider,
         skip_video: settings.skip,
-        ai: jobSettings(settings, avatarProvider),
+        ai: jobSettings({ ...settings, copy_provider: 'template' }, avatarProvider),
         voice_id: settings.speech === 'edge_tts' ? settings.edgeVoice : settings.macLocal ? 'Tingting' : voiceId,
         cinematic_edit: true,
       }, settings.token.trim());
@@ -355,7 +350,7 @@ export default function App() {
   };
 
   const isChatWorkspace =
-    view === 'chat' && !loading && studioLink === 'online' && Boolean(overview?.capabilities.local_chat && overview.library);
+    view === 'clip' && !loading && studioLink === 'online' && Boolean(overview?.capabilities.local_chat && overview.library);
 
   return (
     <SidebarProvider className="bg-muted/40 text-foreground" style={{ '--sidebar-width': '14.5rem', '--sidebar-width-icon': '4rem' } as React.CSSProperties}>
@@ -366,7 +361,7 @@ export default function App() {
         {overview?.capabilities.local_chat && overview.library && (
           <Activity mode={isChatWorkspace ? 'visible' : 'hidden'}>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <ChatStudio
+              <ChatStudio key={clip.id} initialClip={clip.state}
                 assets={overview.library}
                 portrait={overview.persona.portrait_url}
                 personaName={overview.persona.name}
@@ -374,6 +369,7 @@ export default function App() {
                 previewSupported={overview.capabilities.chat_preview === true}
                 streamSupported={overview.capabilities.chat_stream === true}
                 workspaceSupported={overview.capabilities.chat_workspace === true}
+                historySupported={overview.capabilities.chat_history === true}
                 workspaceName={overview.capabilities.workspace_name ?? ''}
                 macos={!!overview.capabilities.macos}
                 busy={isJobRunning}
@@ -397,19 +393,18 @@ export default function App() {
             <StudioOffline onRetry={() => { setStudioLink('checking'); setLoading(true); void loadStudio(); }} />
           ) : overview && <>
             {activeJob && <JobStatus activeJob={activeJob} />}
-            {view === 'chat' && (!overview.capabilities.local_chat || !overview.library) && (
-              <p>对话创作仅在本机工坊开放。<a href="#create" className="underline">去六端策划</a></p>
-            )}
-            {view === 'create' && <CreateWorkspace
-              topics={overview.topics} selectedTopic={selectedTopic} onSelectTopic={setSelectedTopic}
-              isCustom={isCustom} onCustomChange={setIsCustom}
-              customBrief={customBrief} onChangeBrief={setCustomBrief}
-              videoPlatforms={videoPlatforms} onTogglePlatform={handleTogglePlatform}
+            {view === 'clip' && !isChatWorkspace && <p>单片精剪仅在本机工坊开放。<a href="#chat" className="underline">返回六端稿</a></p>}
+            <Activity mode={view === 'chat' || view === 'create' ? 'visible' : 'hidden'}>
+              <CampaignStudio overview={overview} settings={settings} busy={isJobRunning}
+                onClip={seed => { setClip(prev => ({ id: prev.id + 1, state: seed })); window.location.hash = 'clip'; }}
+                options={draft => <GenerationOptions
+                videoPlatforms={videoPlatforms} onTogglePlatform={handleTogglePlatform}
               macos={!!overview.capabilities.macos} settings={settings} onSettings={setSettings}
               avatarProvider={avatarProvider} onChangeAvatarProvider={setAvatarProvider}
               voiceId={voiceId} onChangeVoiceId={setVoiceId}
-              onGenerate={handleGenerate} isJobRunning={isJobRunning}
-            />}
+                onGenerate={() => void handleGenerate(draft)} isJobRunning={isJobRunning}
+              />} />
+            </Activity>
             {view === 'history' && overview.capabilities.showcase_url && (
               <a href="#showcase" className="inline-flex text-sm font-medium text-primary hover:underline">播放精选作品 · 衢有礼路演样片（60 秒）</a>
             )}
@@ -434,7 +429,9 @@ export default function App() {
             {isAssetView(view) && (
               <AssetTabs view={view}>
                 {overview.library ? <AssetLibrary view={view} assets={overview.library}
-                  persona={overview.persona} voice={voiceId} onVoice={setVoiceId} /> : (
+                  persona={overview.persona} voice={voiceId} onVoice={setVoiceId}
+                  finals={overview.finals} richPersona={overview.rich_persona}
+                  onImportClip={seed => { setClip(prev => ({ id: prev.id + 1, state: seed })); window.location.hash = 'clip'; }} /> : (
                   <p className="py-12 text-center text-sm">当前工坊暂无对应素材。
                     <a className="ml-2 underline" href="#create">去六端策划</a></p>
                 )}

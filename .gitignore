@@ -33,3 +33,10 @@ Thumbs.db
 .vscode/
 .idea/
 .wrangler/
+
+# Local harness session history (keep folder structure & docs)
+harness_history/*/*.json
+harness_history/*/*.tmp
+
+# Generated desktop app bundle
+衢有礼内容工坊.app/

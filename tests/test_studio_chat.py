@@ -180,9 +180,10 @@ def test_shot_timing_and_manual_choices(tmp_path):
 
 
 @pytest.fixture
-def server(monkeypatch):
+def server(monkeypatch, tmp_path):
     monkeypatch.setenv('QUZHOU_STUDIO_TOKEN', 'fixture')
     monkeypatch.setenv('QUZHOU_LOCAL_CHAT', '1')
+    monkeypatch.setenv('QUZHOU_HARNESS_HISTORY_DIR', str(tmp_path / 'harness_history'))
     srv = create_studio_server('127.0.0.1', 0, root=PROJECT_ROOT)
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
@@ -217,6 +218,33 @@ def test_local_only_token_and_plan(server, monkeypatch):
     for feature in ('local_chat', 'chat_preview', 'chat_stream', 'chat_workspace'):
         assert direct[feature] is True
         assert forwarded[feature] is False
+
+
+def test_claude_campaign_scopes_copy_and_rejects_incomplete_replies(server, monkeypatch):
+    path = '/local/chat/campaign'
+    payload = {'draft': {'custom_brief': '水亭门夜游，分你半块烤饼'}}
+    calls = []
+
+    def respond(provider, prompt, schema, **kwargs):
+        assert kwargs['timeout'] == 300.0
+        calls.append((provider, prompt, schema['required']))
+        return {key: dict(title='新标题', caption_body='正文', spoken_script='小礼带你逛',
+                          cover_headline='夜游', cover_subheadline='水亭门') for key in schema['required']}
+
+    monkeypatch.setattr(local_harness, 'ask', respond)
+    assert server.post(path, headers={'Forwarded': 'for=example'}, json=payload).status_code == 403
+    assert server.post(path, headers={'X-Studio-Token': ''}, json=payload).status_code == 401
+    assert server.post(path, json={**payload, 'targets': ['unknown']}).status_code == 400
+    assert not calls
+    draft = server.post(path, json=payload).json()
+    assert len(draft['scripts']) == 6 and calls[0][0] == 'claude'
+    draft['scripts']['douyin']['title'] = '仅保留在抖音的标题'
+    edit = {'draft': draft, 'targets': ['weibo'], 'instruction': '语气再轻松一点'}
+    assert server.post(path, json=edit).json()['scripts'] == draft['scripts']
+    assert calls[-1][2] == ['weibo'] and edit['instruction'] in calls[-1][1]
+    assert '仅保留在抖音的标题' not in calls[-1][1]
+    monkeypatch.setattr(local_harness, 'ask', lambda *args, **kwargs: {})
+    assert server.post(path, json=edit).status_code == 400
 
 
 def test_preview_requires_the_same_input_before_planning(server, monkeypatch):

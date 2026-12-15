@@ -1,8 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import {
-  applyReply, applyTraceEvent, cleanDraft, compactTraceForStorage, draftIssue, emptyChat, isValidAgentModel,
-  isValidSessionId, parseSseFrame, planPayload, restoreChat, type AgentTrace, type ChatState, type HarnessEvent,
+  applyReply, applyTraceEvent, cleanDraft, compactTraceForStorage, draftIssue, emptyChat, hydrateRecordToChatState,
+  isValidAgentModel, isValidRecordId, isValidSessionId, parseSseFrame, planPayload, restoreChat,
+  type AgentTrace, type ChatState, type HarnessEvent, type HarnessHistoryRecord,
 } from '../src/lib/chat.ts';
 
 const shot = { text: '  看水亭门。  ', scene: 'shuitingmen_gate', action: 'action_idle', clip: '/unused', locked: true };
@@ -155,4 +156,51 @@ test('workspace mode and native session resume validate safely and persist per o
   const sandboxTrace: AgentTrace = { ...wsTrace, mode: 'sandbox', sandbox: 'read-only', session_id: 'ephemeral-1' };
   const afterSandbox = applyReply(base, 'codex', { reply: '已排稿', draft: null, trace: sandboxTrace }, 'gpt-5.4', 'sandbox');
   assert.equal(afterSandbox.sessions, undefined);
+});
+
+test('harness history record_id validates safely and hydrates saved records back into ChatState', () => {
+  assert.equal(isValidRecordId(''), true);
+  assert.equal(isValidRecordId('20261214_231000_abcd1234'), true);
+  assert.equal(isValidRecordId('../escape'), false);
+  assert.equal(isValidRecordId('ab'), false);
+
+  const base: ChatState = { ...emptyChat, input: '续写一镜' };
+  assert.equal(planPayload(base, 'local', undefined, '', { recordId: '20261214_231000_abcd1234' }).record_id, '20261214_231000_abcd1234');
+  assert.equal('record_id' in planPayload(base, 'local', undefined, '', { recordId: '../bad' }), false);
+
+  const saved: HarnessHistoryRecord = {
+    record_id: '20261214_231000_abcd1234',
+    provider: 'claude',
+    title: '夜游水亭门',
+    platform: 'xiaohongshu',
+    mode: 'workspace-ro',
+    model: 'sonnet',
+    cli_session_id: 'claude-sess-77',
+    created_at: 1734190000,
+    updated_at: 1734190010,
+    file_path: 'harness_history/claude/20261214_231000_abcd1234.json',
+    draft,
+    turns: [
+      {
+        id: 't1',
+        prompt: '夜游水亭门',
+        reply: '已排三镜',
+        provider: 'claude',
+        model: 'sonnet',
+        mode: 'workspace-ro',
+        sessionId: 'claude-sess-77',
+        skill: 'storyboard',
+        updatedDraft: true,
+      },
+    ],
+  };
+
+  const hydrated = hydrateRecordToChatState(saved);
+  assert.equal(hydrated.platform, 'xiaohongshu');
+  assert.equal(hydrated.draft?.title, '夜游');
+  assert.equal(hydrated.turns.length, 1);
+  assert.equal(hydrated.turns[0].message, '夜游水亭门');
+  assert.equal(hydrated.turns[0].session_id, 'claude-sess-77');
+  assert.equal(hydrated.sessions?.claude, 'claude-sess-77');
+  assert.equal(hydrated.sessions?.codex, '');
 });

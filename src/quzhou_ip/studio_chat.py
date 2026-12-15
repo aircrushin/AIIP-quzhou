@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator, model_validator
 
-from quzhou_ip import local_harness, studio_skills
+from quzhou_ip import harness_history, local_harness, studio_skills
 from quzhou_ip.config_loader import load_platforms
 from quzhou_ip.marketing import marketing_brief, video_bookends
 from quzhou_ip.storyboard import ShotEdit, library, split_lines
@@ -59,6 +59,7 @@ class ChatRequest(_Strict):
     model: str | None = None
     mode: local_harness.AgentMode = 'sandbox'
     session_id: str | None = None
+    record_id: str | None = None
     message: str = Field(min_length=1, max_length=1000)
     platform: VideoPlatform
     draft: Draft | None = None
@@ -81,6 +82,15 @@ class ChatRequest(_Strict):
         if not local_harness.is_valid_session_id(value):
             raise ValueError('会话 ID 格式无效。')
         return value
+
+    @field_validator('record_id')
+    @classmethod
+    def valid_record_id(cls, value: str | None) -> str | None:
+        if value is None or value == '':
+            return None
+        if not harness_history.is_valid_record_id(value):
+            raise ValueError('历史记录 ID 格式无效。')
+        return value.strip()
 
 
 class CloudFilm(_Strict):
@@ -137,7 +147,7 @@ class _Reply(_Strict):
 # model's catalogue from arbitrary asset descriptions, file names or persona notes.
 _PUBLIC_NAMES = {
     'action_zuoyi': '作揖', 'action_explain': '摊手讲解', 'action_recommend': '侧手推荐', 'action_idle': '自然站立',
-    'confucius_temple': '孔氏南宗家庙', 'shuitingmen_gate': '水亭门', 'ancient_wall_walk': '古城墙步道',
+    'confucius_temple': '孔氏南宗家庙', 'confucius_siluge': '思鲁阁', 'shuitingmen_gate': '水亭门', 'ancient_wall_walk': '古城墙步道',
     'xianla_braised': '三头一掌', 'changshan_huyou': '常山双柚汁', 'quzhou_kaobing': '炭炉烤饼',
     'jianglang_mountain': '江郎山', 'lanke_mountain': '烂柯山', 'shuitingmen_lanterns': '水亭门夜灯',
     'nianbadu_town': '廿八都古镇', 'longyou_caves': '龙游石窟', 'quzhou_ancient_tower': '古城楼',
@@ -239,6 +249,7 @@ _LINES = {
     'shuitingmen_gate': '从水亭门进城，先别急着走。抬头看，飞檐把天色剪成了几瓣。',
     'shuitingmen_lanterns': '等到花灯一盏盏亮起来，连青砖都染上了一点暖色。',
     'confucius_temple': '到了孔氏南宗家庙，跟小礼学着作个揖，把这份心意带回家。',
+    'confucius_siluge': '走进思鲁阁，飞檐青瓦间静静赏一场南孔儒风。',
     'ancient_wall_walk': '顺着北门街慢慢逛，一边是老城墙，一边是刚出锅的香气。',
     'quzhou_kaobing': '烤饼出炉啦！轻轻掰开，梅干菜和肉香一起冒出来，小心烫。',
     'xianla_braised': '想尝尝衢州的鲜辣？从一只卤香十足的鸭掌开始吧。',

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Clapperboard,
   Copy,
+  FolderOpen,
   History,
   Image as ImageIcon,
   Loader2,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   Undo2,
   X,
 } from 'lucide-react';
@@ -27,7 +29,17 @@ import { createReplyStream } from '@/lib/reply-stream';
 import { ChatCanvas } from '@/components/ChatCanvas';
 import { ChatTimeline } from '@/components/ChatTimeline';
 import { Button } from '@/components/ui/button';
-import { checkPlanners, fetchPlannerModels, planShots, previewShots, streamShots } from '@/lib/api';
+import {
+  checkPlanners,
+  deleteChatHistoryRecord,
+  fetchChatHistory,
+  fetchChatHistoryRecord,
+  fetchPlannerModels,
+  planShots,
+  previewShots,
+  streamShots,
+  updateChatHistoryRecord,
+} from '@/lib/api';
 import {
   agentModes,
   applyReply,
@@ -39,7 +51,9 @@ import {
   draftIssue,
   emptyChat,
   fallbackModelCatalog,
+  hydrateRecordToChatState,
   isValidAgentModel,
+  normalizeAgentMode,
   normalizeAgentModel,
   planPayload,
   planners,
@@ -53,6 +67,8 @@ import {
   type ChatRender,
   type ChatState,
   type Connections,
+  type HarnessHistoryListing,
+  type HarnessHistorySummary,
   type OnlinePlanner,
   type Planner,
 } from '@/lib/chat';
@@ -60,13 +76,60 @@ import { activeShotAtTime, buildTimelineClips, STARTER_DIRECTIONS } from '@/lib/
 import type { CampaignDetail, Library, StudioJob } from '@/types/studio';
 
 const cliLabels = { ready: '已登录', missing: '未找到', login: '待登录', unknown: '状态未知' };
+const ACTIVE_RECORD_KEY = 'quzhou-chat-active-record-v1';
 const extraStarter = {
   id: 'qianjiangyuan_park',
   name: '龙游古建到钱江源',
   prompt: '让小礼带我逛龙游民居苑和三门源古村，再去开化钱江源深呼吸。',
 };
 
+interface ActiveRecordRef {
+  provider: Planner;
+  recordId: string;
+  filePath?: string;
+}
+
+function readActiveRecordMarker(): ActiveRecordRef | 'new' | null {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_RECORD_KEY);
+    if (!raw) return null;
+    if (raw === 'new') return 'new';
+    const parsed = JSON.parse(raw) as Partial<ActiveRecordRef>;
+    if ((parsed.provider === 'claude' || parsed.provider === 'codex' || parsed.provider === 'local') && typeof parsed.recordId === 'string' && parsed.recordId) {
+      return { provider: parsed.provider, recordId: parsed.recordId, filePath: parsed.filePath };
+    }
+  } catch {
+    // Ignore unavailable storage.
+  }
+  return null;
+}
+
+function writeActiveRecordMarker(value: ActiveRecordRef | 'new' | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(ACTIVE_RECORD_KEY);
+    else if (value === 'new') sessionStorage.setItem(ACTIVE_RECORD_KEY, 'new');
+    else sessionStorage.setItem(ACTIVE_RECORD_KEY, JSON.stringify(value));
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+function formatHistoryTime(epochSeconds: number): string {
+  if (!epochSeconds) return '';
+  const date = new Date(epochSeconds * 1000);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  if (diffMs < 60_000) return '刚刚';
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  if (date.toDateString() === now.toDateString()) return `今天 ${hh}:${mm}`;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${month}-${day} ${hh}:${mm}`;
+}
+
 interface Props {
+  initialClip?: ChatState;
   assets: Library;
   portrait: string;
   personaName?: string;
@@ -74,6 +137,7 @@ interface Props {
   previewSupported: boolean;
   streamSupported?: boolean;
   workspaceSupported?: boolean;
+  historySupported?: boolean;
   workspaceName?: string;
   macos: boolean;
   busy: boolean;
@@ -105,6 +169,7 @@ function extractMentions(message: string, assets: Library) {
 }
 
 export function ChatStudio({
+  initialClip,
   assets,
   portrait,
   personaName = '衢有礼',
@@ -112,6 +177,7 @@ export function ChatStudio({
   previewSupported,
   streamSupported = false,
   workspaceSupported = false,
+  historySupported = false,
   workspaceName = '',
   macos,
   busy,
@@ -121,7 +187,7 @@ export function ChatStudio({
   savedProviders,
   onRender,
 }: Props) {
-  const [state, updateChat] = useState(restoreChat);
+  const [state, updateChat] = useState(() => initialClip ?? restoreChat());
   const [undo, setUndo] = useState<ChatState[]>([]);
   const [redo, setRedo] = useState<ChatState[]>([]);
   const [provider, setProvider] = useState<Planner>('local');
@@ -138,6 +204,14 @@ export function ChatStudio({
   const [pending, setPending] = useState<'check' | 'message' | null>(null);
   const [liveReply, setLiveReply] = useState('');
   const [error, setError] = useState('');
+  const [activeRecord, setActiveRecord] = useState<ActiveRecordRef | null>(() => {
+    const marker = readActiveRecordMarker();
+    return marker && marker !== 'new' ? marker : null;
+  });
+  const [historyListing, setHistoryListing] = useState<HarnessHistoryListing | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<'all' | Planner>('all');
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
 
   // ChatCut workspace interactive UI state
   const [selectedShot, setSelectedShot] = useState(0);
@@ -161,6 +235,7 @@ export function ChatStudio({
   const abortRef = useRef<AbortController | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(0);
+  const lastSyncedKeyRef = useRef<string>('');
 
   const { draft, turns, platform } = state;
   const issue = draft ? draftIssue(draft) : '';
@@ -170,10 +245,18 @@ export function ChatStudio({
   const effectiveMode: AgentMode = online && workspaceSupported ? agentMode : 'sandbox';
   const savedSessionId = onlineProvider ? (state.sessions?.[onlineProvider] ?? '') : '';
   const activeSessionId = effectiveMode !== 'sandbox' && resumeSession ? savedSessionId : '';
+  const activeRecordIdForPayload = activeRecord && activeRecord.provider === provider ? activeRecord.recordId : undefined;
   const activeModel = onlineProvider ? normalizeAgentModel(agentModels[onlineProvider]) : '';
   const activeModelOptions = onlineProvider ? modelCatalog[onlineProvider] : [];
   const activeModelIsCustom = Boolean(activeModel && !activeModelOptions.some(item => item.id === activeModel));
-  const payload = { ...planPayload(state, provider, scope, activeModel, { mode: effectiveMode, sessionId: activeSessionId }), skill };
+  const payload = {
+    ...planPayload(state, provider, scope, activeModel, {
+      mode: effectiveMode,
+      sessionId: activeSessionId,
+      recordId: activeRecordIdForPayload,
+    }),
+    skill,
+  };
   const needsRestart = online && !previewSupported;
   const canSend = !slash && !disabled && !needsRestart && !!payload.message && !(payload.draft && issue);
 
@@ -240,6 +323,86 @@ export function ChatStudio({
   }, [turns, pending, liveReply]);
 
   useEffect(() => () => { abortRef.current?.abort(); }, []);
+
+  // Load persisted harness history from the project folder on mount
+  useEffect(() => {
+    if (!historySupported) return;
+    let cancelled = false;
+    async function bootHistory() {
+      setHistoryLoading(true);
+      setHistoryError('');
+      try {
+        const listing = await fetchChatHistory(undefined, token);
+        if (cancelled) return;
+        setHistoryListing(listing);
+        if (initialClip) return;
+        const marker = readActiveRecordMarker();
+        if (marker === 'new') return;
+        const target =
+          marker && listing.records.some(r => r.provider === marker.provider && r.record_id === marker.recordId)
+            ? marker
+            : state.turns.length === 0 && !state.draft && listing.records.length > 0
+              ? { provider: listing.records[0].provider, recordId: listing.records[0].record_id }
+              : null;
+        if (!target) return;
+        const detail = await fetchChatHistoryRecord(target.provider, target.recordId, token);
+        if (cancelled) return;
+        const nextRef: ActiveRecordRef = {
+          provider: detail.provider,
+          recordId: detail.record_id,
+          filePath: detail.file_path,
+        };
+        setProvider(detail.provider);
+        if (detail.provider !== 'local' && detail.mode) {
+          setAgentMode(normalizeAgentMode(detail.mode));
+        }
+        const hydrated = hydrateRecordToChatState(detail);
+        lastSyncedKeyRef.current = `${nextRef.provider}:${nextRef.recordId}:${hydrated.platform}:${JSON.stringify(hydrated.draft)}`;
+        setActiveRecord(nextRef);
+        writeActiveRecordMarker(nextRef);
+        updateChat(hydrated);
+      } catch (e) {
+        if (!cancelled) setHistoryError(e instanceof Error ? e.message : '读取本机历史记录失败');
+      } finally {
+        if (!cancelled) setHistoryLoading(false);
+      }
+    }
+    void bootHistory();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historySupported, token]);
+
+  // Refresh history listing whenever the history menu opens
+  useEffect(() => {
+    if (openMenu !== 'history' || !historySupported) return;
+    void refreshHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMenu, historySupported]);
+
+  // Persist manual draft or platform edits back to the active harness history file
+  useEffect(() => {
+    if (!historySupported || !activeRecord || pending || !draft || issue) return;
+    const cleaned = cleanDraft(draft);
+    const key = `${activeRecord.provider}:${activeRecord.recordId}:${platform}:${JSON.stringify(cleaned)}`;
+    if (key === lastSyncedKeyRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastSyncedKeyRef.current = key;
+      void updateChatHistoryRecord(
+        {
+          provider: activeRecord.provider,
+          record_id: activeRecord.recordId,
+          draft: cleaned,
+          platform,
+        },
+        token,
+      ).catch(() => {
+        /* Non-blocking background sync */
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [historySupported, activeRecord, pending, draft, platform, issue, token]);
 
   // Close popovers on Escape & toggle play on Space
   useEffect(() => {
@@ -433,7 +596,19 @@ export function ChatStudio({
         : await planShots(nextPayload, token, fingerprint);
       if (controller.signal.aborted) return;
       checkpoint();
-      updateChat(applyReply(nextState, provider, response, activeModel, effectiveMode));
+      const nextChat = applyReply(nextState, provider, response, activeModel, effectiveMode);
+      updateChat(nextChat);
+      if (response.history?.record_id) {
+        const nextRef: ActiveRecordRef = {
+          provider: response.history.provider,
+          recordId: response.history.record_id,
+          filePath: response.history.file_path,
+        };
+        lastSyncedKeyRef.current = `${nextRef.provider}:${nextRef.recordId}:${nextChat.platform}:${JSON.stringify(nextChat.draft)}`;
+        setActiveRecord(nextRef);
+        writeActiveRecordMarker(nextRef);
+        if (historySupported) void refreshHistory();
+      }
       setSkill('auto');
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '本轮未完成，原稿已保留。');
@@ -444,9 +619,90 @@ export function ChatStudio({
     }
   }
 
+  async function refreshHistory() {
+    if (!historySupported) return;
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const listing = await fetchChatHistory(undefined, token);
+      setHistoryListing(listing);
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : '读取本机历史记录失败');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function handleSelectHistoryRecord(summary: HarnessHistorySummary) {
+    if (disabled) return;
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const detail = await fetchChatHistoryRecord(summary.provider, summary.record_id, token);
+      const nextRef: ActiveRecordRef = {
+        provider: detail.provider,
+        recordId: detail.record_id,
+        filePath: detail.file_path ?? summary.file_path,
+      };
+      const hydrated = hydrateRecordToChatState(detail);
+      lastSyncedKeyRef.current = `${nextRef.provider}:${nextRef.recordId}:${hydrated.platform}:${JSON.stringify(hydrated.draft)}`;
+      setUndo([]);
+      setRedo([]);
+      setProvider(detail.provider);
+      if (detail.provider !== 'local') {
+        setAgentMode(normalizeAgentMode(detail.mode));
+      }
+      setActiveRecord(nextRef);
+      writeActiveRecordMarker(nextRef);
+      updateChat(hydrated);
+      setSkill('auto');
+      setError('');
+      setPlaying(false);
+      setPlayhead(0);
+      setOpenMenu(null);
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : '加载历史会话失败');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function handleDeleteHistoryRecord(e: React.MouseEvent, summary: HarnessHistorySummary) {
+    e.stopPropagation();
+    if (disabled) return;
+    setHistoryError('');
+    try {
+      await deleteChatHistoryRecord(summary.provider, summary.record_id, token);
+      setHistoryListing(prev => {
+        if (!prev) return prev;
+        const nextRecords = prev.records.filter(
+          item => !(item.provider === summary.provider && item.record_id === summary.record_id),
+        );
+        return {
+          ...prev,
+          counts: {
+            ...prev.counts,
+            [summary.provider]: Math.max(0, (prev.counts[summary.provider] ?? 1) - 1),
+          },
+          records: nextRecords,
+        };
+      });
+      if (activeRecord?.provider === summary.provider && activeRecord.recordId === summary.record_id) {
+        setActiveRecord(null);
+        writeActiveRecordMarker('new');
+        lastSyncedKeyRef.current = '';
+      }
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : '删除历史会话失败');
+    }
+  }
+
   function handleResetChat() {
     checkpoint();
     updateChat(emptyChat);
+    setActiveRecord(null);
+    writeActiveRecordMarker('new');
+    lastSyncedKeyRef.current = '';
     setSkill('auto');
     setError('');
     setProvider('local');
@@ -464,6 +720,12 @@ export function ChatStudio({
       ...state,
       sessions: { ...(state.sessions ?? defaultAgentSessions), [target]: '' },
     });
+    if (historySupported && activeRecord && activeRecord.provider === target) {
+      void updateChatHistoryRecord(
+        { provider: target, record_id: activeRecord.recordId, cli_session_id: '' },
+        token,
+      ).catch(() => {});
+    }
     setError('');
   }
 
@@ -484,6 +746,16 @@ export function ChatStudio({
     if (!q) return assets.actions;
     return assets.actions.filter(a => a.label.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
   }, [assets.actions, mentionFilter]);
+
+  const filteredHistoryRecords = useMemo(() => {
+    const all = historyListing?.records ?? [];
+    if (historyFilter === 'all') return all;
+    return all.filter(item => item.provider === historyFilter);
+  }, [historyListing, historyFilter]);
+
+  const totalHistoryCount = historyListing
+    ? (historyListing.counts.claude ?? 0) + (historyListing.counts.codex ?? 0) + (historyListing.counts.local ?? 0)
+    : 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
@@ -586,22 +858,182 @@ export function ChatStudio({
               type="button"
               onClick={() => setOpenMenu(m => (m === 'history' ? null : 'history'))}
               aria-label="会话与历史操作"
-              title="会话记录与工具"
-              className={`flex size-7.5 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
+              title={historySupported ? `本机 Harness 历史记录（${totalHistoryCount} 条）` : '会话记录与工具'}
+              className={`relative flex h-7.5 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
                 openMenu === 'history' ? 'bg-muted text-foreground' : ''
               }`}
             >
               <History className="size-[15px]" strokeWidth={1.75} />
+              {historySupported && totalHistoryCount > 0 && (
+                <span className="rounded bg-muted px-1 py-0.25 text-[10px] font-medium text-foreground">
+                  {totalHistoryCount}
+                </span>
+              )}
             </button>
 
             {openMenu === 'history' && (
-              <div className="absolute top-9 right-0 z-50 w-64 space-y-2 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-lg">
-                <div className="flex items-center justify-between border-b border-border pb-2">
-                  <span className="font-semibold text-foreground">当前会话</span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {turns.length} 轮对话 · {undo.length} 步可撤回
-                  </span>
+              <div className="absolute top-9 right-0 z-50 w-80 sm:w-96 space-y-2.5 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-xl">
+                <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-foreground">本机 Harness 历史记录</div>
+                    <div className="mt-0.5 flex items-center gap-1 truncate font-mono text-[10.5px] text-muted-foreground">
+                      <FolderOpen className="size-3 shrink-0" />
+                      <span className="truncate">{historyListing?.history_dir ?? 'harness_history'}/</span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {historySupported && (
+                      <button
+                        type="button"
+                        disabled={historyLoading}
+                        onClick={() => void refreshHistory()}
+                        aria-label="刷新历史记录"
+                        title="重新扫描项目目录"
+                        className="flex size-6.5 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-45"
+                      >
+                        <RefreshCw className={`size-3.5 ${historyLoading ? 'animate-spin' : ''}`} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={handleResetChat}
+                      className="inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-md border border-border bg-muted px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-neutral-200 disabled:opacity-45 dark:hover:bg-neutral-700"
+                    >
+                      <Plus className="size-3" />
+                      新对话
+                    </button>
+                  </div>
                 </div>
+
+                {historySupported ? (
+                  <>
+                    {/* Per-harness filter tabs */}
+                    <div role="tablist" aria-label="按 Harness 筛选历史" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-0.5">
+                      {([
+                        { key: 'all' as const, label: '全部', count: totalHistoryCount },
+                        { key: 'claude' as const, label: 'Claude', count: historyListing?.counts.claude ?? 0 },
+                        { key: 'codex' as const, label: 'Codex', count: historyListing?.counts.codex ?? 0 },
+                        { key: 'local' as const, label: '本地', count: historyListing?.counts.local ?? 0 },
+                      ]).map(tab => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={historyFilter === tab.key}
+                          onClick={() => setHistoryFilter(tab.key)}
+                          className={`cursor-pointer rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors ${
+                            historyFilter === tab.key
+                              ? 'bg-background text-foreground shadow-2xs'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {tab.label}
+                          <span className="ml-1 text-[10px] opacity-70">{tab.count}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {historyError && (
+                      <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive-foreground">
+                        {historyError}
+                      </p>
+                    )}
+
+                    <div className="max-h-72 space-y-1 overflow-y-auto pr-0.5">
+                      {historyLoading && !historyListing ? (
+                        <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
+                          <Loader2 className="size-3.5 animate-spin" />
+                          <span>正在读取本机记录…</span>
+                        </div>
+                      ) : filteredHistoryRecords.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-[11px] leading-5 text-muted-foreground">
+                          {historyFilter === 'all'
+                            ? '暂无已保存会话。发送首条消息后会自动写入 harness_history/<harness>/ 目录，下次启动自动读取。'
+                            : `harness_history/${historyFilter}/ 目录下暂无记录。`}
+                        </div>
+                      ) : (
+                        filteredHistoryRecords.map(rec => {
+                          const isActive =
+                            activeRecord?.provider === rec.provider && activeRecord.recordId === rec.record_id;
+                          return (
+                            <div
+                              key={`${rec.provider}-${rec.record_id}`}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => void handleSelectHistoryRecord(rec)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  void handleSelectHistoryRecord(rec);
+                                }
+                              }}
+                              className={`group flex cursor-pointer items-start justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                                isActive
+                                  ? 'border-foreground/40 bg-muted/80'
+                                  : 'border-transparent hover:border-border hover:bg-muted/50'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate font-medium text-foreground">
+                                    {rec.title || '未命名会话'}
+                                  </span>
+                                  {isActive && (
+                                    <span className="shrink-0 rounded bg-primary/15 px-1 py-0.25 text-[9.5px] font-medium text-primary">
+                                      当前
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                                  <span className="rounded border border-border/80 bg-background px-1 py-0.25 text-[10px] font-medium text-foreground">
+                                    {planners[rec.provider]}
+                                  </span>
+                                  {rec.provider !== 'local' && rec.mode && rec.mode !== 'sandbox' && (
+                                    <span className="rounded bg-blue-500/10 px-1 py-0.25 text-[10px] text-blue-700 dark:text-blue-300">
+                                      {agentModes[rec.mode].short}
+                                    </span>
+                                  )}
+                                  <span>{rec.turn_count} 轮</span>
+                                  {rec.shot_count > 0 && <span>· {rec.shot_count} 镜</span>}
+                                  {rec.updated_at > 0 && <span>· {formatHistoryTime(rec.updated_at)}</span>}
+                                </div>
+                                {rec.last_prompt && (
+                                  <p className="truncate text-[11px] text-muted-foreground">
+                                    {rec.last_prompt}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={e => void handleDeleteHistoryRecord(e, rec)}
+                                aria-label={`删除记录 ${rec.title}`}
+                                title="删除此本机记录文件"
+                                className="mt-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-60 transition-opacity hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100 disabled:opacity-30"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {activeRecord?.filePath && (
+                      <div className="truncate rounded-md bg-muted/60 px-2 py-1 font-mono text-[10px] text-muted-foreground" title={activeRecord.filePath}>
+                        当前文件：{activeRecord.filePath}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>当前会话</span>
+                    <span>
+                      {turns.length} 轮对话 · {undo.length} 步可撤回
+                    </span>
+                  </div>
+                )}
 
                 {fromBoard && !draftIssue(fromBoard) && (
                   <button
@@ -616,18 +1048,6 @@ export function ChatStudio({
                   >
                     <Clapperboard className="size-3.5 shrink-0" />
                     <span className="truncate">沿用分镜：{fromBoard.title}</span>
-                  </button>
-                )}
-
-                {(draft || turns.length > 0) && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={handleResetChat}
-                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-neutral-200 dark:hover:bg-neutral-700"
-                  >
-                    <Plus className="size-3.5" />
-                    开启新对话
                   </button>
                 )}
               </div>

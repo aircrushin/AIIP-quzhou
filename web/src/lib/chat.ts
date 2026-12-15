@@ -50,7 +50,65 @@ export type AgentTrace = {
   events: HarnessEvent[];
   raw_output?: unknown;
 };
-export type Reply = { skill?: Skill; reply: string; draft: ChatDraft | null; trace?: AgentTrace };
+export type HarnessHistorySummary = {
+  record_id: string;
+  provider: Planner;
+  title: string;
+  mode?: AgentMode;
+  model?: string;
+  cli_session_id?: string;
+  turn_count: number;
+  shot_count: number;
+  platform: string;
+  last_prompt: string;
+  last_reply: string;
+  created_at: number;
+  updated_at: number;
+  file_path: string;
+};
+export type HarnessHistoryTurn = {
+  id?: string;
+  prompt?: string;
+  message?: string;
+  reply: string;
+  provider?: Planner;
+  model?: string;
+  mode?: AgentMode;
+  sessionId?: string;
+  session_id?: string;
+  skill?: Skill;
+  updatedDraft?: boolean;
+  trace?: AgentTrace;
+  createdAt?: number;
+};
+export type HarnessHistoryRecord = {
+  record_id: string;
+  provider: Planner;
+  title: string;
+  platform?: string;
+  mode?: AgentMode;
+  model?: string;
+  cli_session_id?: string;
+  created_at: number;
+  updated_at: number;
+  file_path?: string;
+  draft: ChatDraft | null;
+  turns: HarnessHistoryTurn[];
+};
+export type HarnessHistoryListing = {
+  history_dir: string;
+  absolute_dir: string;
+  providers: Planner[];
+  counts: Record<Planner, number>;
+  records: HarnessHistorySummary[];
+};
+export type SavedHistoryRef = {
+  record_id: string;
+  provider: Planner;
+  file_path: string;
+  summary?: HarnessHistorySummary;
+};
+export type Reply = { skill?: Skill; reply: string; draft: ChatDraft | null; trace?: AgentTrace; history?: SavedHistoryRef };
 export type Turn = {
   skill?: Skill;
   updatedDraft?: boolean;
@@ -75,6 +133,7 @@ export const CHAT_JOB = 'quyouli-chat-job-v1';
 export const AGENT_MODELS_KEY = 'quyouli-agent-models-v1';
 export const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,127}$/;
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+export const RECORD_ID_PATTERN = /^[A-Za-z0-9_-]{4,80}$/;
 export const defaultAgentModels: AgentModels = { claude: '', codex: '' };
 export const defaultAgentSessions: AgentSessions = { claude: '', codex: '' };
 export const agentModes: Record<AgentMode, { label: string; short: string; desc: string }> = {
@@ -114,6 +173,16 @@ export function isValidAgentModel(model: string): boolean {
 export function isValidSessionId(sessionId: string): boolean {
   const cleaned = sessionId.trim();
   return cleaned === '' || SESSION_ID_PATTERN.test(cleaned);
+}
+
+export function isValidRecordId(recordId: string): boolean {
+  const cleaned = recordId.trim();
+  return cleaned === '' || RECORD_ID_PATTERN.test(cleaned);
+}
+
+export function normalizeAgentMode(mode: unknown): AgentMode {
+  if (mode === 'workspace-ro' || mode === 'workspace-write') return mode;
+  return 'sandbox';
 }
 
 export function restoreAgentModels(): AgentModels {
@@ -168,7 +237,7 @@ export type ModelPreview = {
 };
 export type ContextScope = { history: boolean; draft: boolean };
 export const defaultContext: ContextScope = { history: true, draft: true };
-export type PlanOptions = { mode?: AgentMode; sessionId?: string };
+export type PlanOptions = { mode?: AgentMode; sessionId?: string; recordId?: string };
 
 export function planPayload(
   state: ChatState,
@@ -183,11 +252,14 @@ export function planPayload(
   const mode: AgentMode = !local && options?.mode ? options.mode : 'sandbox';
   const rawSession = !local && mode !== 'sandbox' && typeof options?.sessionId === 'string' ? options.sessionId.trim() : '';
   const sessionId = rawSession && SESSION_ID_PATTERN.test(rawSession) ? rawSession : '';
+  const rawRecordId = typeof options?.recordId === 'string' ? options.recordId.trim() : '';
+  const recordId = rawRecordId && RECORD_ID_PATTERN.test(rawRecordId) ? rawRecordId : '';
   return {
     provider,
     ...(chosenModel ? { model: chosenModel } : {}),
     ...(mode !== 'sandbox' ? { mode } : {}),
     ...(sessionId ? { session_id: sessionId } : {}),
+    ...(recordId ? { record_id: recordId } : {}),
     platform: state.platform, message: state.input.trim(),
     history: turns.map(({ message, reply }) => ({ message, reply: reply.slice(0, 2000) })),
     draft: (local || scope.draft) && state.draft ? cleanDraft(state.draft) : null,
@@ -276,6 +348,56 @@ export function applyReply(
     turns: [...state.turns.slice(-19), turn],
     draft: response.draft ?? state.draft,
     ...(nextSessions ? { sessions: nextSessions } : {}),
+  };
+}
+
+export function hydrateRecordToChatState(record: HarnessHistoryRecord): ChatState {
+  const defaultProvider: Planner = Object.hasOwn(planners, record.provider) ? record.provider : 'local';
+  const turns: Turn[] = Array.isArray(record.turns)
+    ? record.turns
+        .filter((t): t is HarnessHistoryTurn => Boolean(t && typeof t === 'object'))
+        .map(t => {
+          const turnProvider: Planner = t.provider && Object.hasOwn(planners, t.provider) ? t.provider : defaultProvider;
+          const turnMode = t.mode ? normalizeAgentMode(t.mode) : undefined;
+          const rawSid = typeof t.sessionId === 'string' ? t.sessionId : typeof t.session_id === 'string' ? t.session_id : '';
+          const validSid = rawSid && SESSION_ID_PATTERN.test(rawSid.trim()) ? rawSid.trim() : '';
+          return {
+            message: typeof t.prompt === 'string' ? t.prompt : typeof t.message === 'string' ? t.message : '',
+            reply: typeof t.reply === 'string' ? t.reply : '',
+            provider: turnProvider,
+            ...(typeof t.model === 'string' && t.model.trim() ? { model: t.model.trim() } : {}),
+            ...(turnMode && turnMode !== 'sandbox' ? { mode: turnMode } : {}),
+            ...(validSid ? { session_id: validSid } : {}),
+            ...(t.skill ? { skill: t.skill } : {}),
+            ...(typeof t.updatedDraft === 'boolean' ? { updatedDraft: t.updatedDraft } : {}),
+            ...(t.trace ? { trace: t.trace } : {}),
+          };
+        })
+    : [];
+
+  const draft =
+    record.draft &&
+    typeof record.draft.title === 'string' &&
+    Array.isArray(record.draft.shots) &&
+    record.draft.shots.every(s => s && [s.text, s.scene, s.action].every(v => typeof v === 'string'))
+      ? cleanDraft(record.draft)
+      : null;
+
+  const platform = record.platform && Object.hasOwn(platforms, record.platform) ? record.platform : 'douyin';
+
+  const rawCliSid = typeof record.cli_session_id === 'string' ? record.cli_session_id.trim() : '';
+  const cliSid = rawCliSid && SESSION_ID_PATTERN.test(rawCliSid) ? rawCliSid : '';
+  const sessions =
+    defaultProvider !== 'local' && cliSid
+      ? { ...defaultAgentSessions, [defaultProvider]: cliSid }
+      : undefined;
+
+  return {
+    turns,
+    draft,
+    platform,
+    input: '',
+    ...(sessions ? { sessions } : {}),
   };
 }
 

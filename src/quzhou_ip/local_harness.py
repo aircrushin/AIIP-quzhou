@@ -37,10 +37,18 @@ _MODE_SANDBOX: dict[AgentMode, str] = {
 _MAX_RESPONSE = 128 * 1024
 _MAX_STREAM_BYTES = 2 * 1024 * 1024
 _MAX_WORKSPACE_STREAM_BYTES = 4 * 1024 * 1024
+_MAX_LINE_BYTES = 256 * 1024
 _MAX_EVENT_TEXT = 16 * 1024
 _MAX_TRACE_EVENTS = 400
 _TIMEOUT_SECONDS = 120.0
 _WORKSPACE_TIMEOUT_SECONDS = 300.0
+_KILL_GRACE_SECONDS = 0.5
+_SECRET_ENV_HINT_RE = re.compile(r'(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE)', re.I)
+_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r'(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)\b((?:x-api-key|api[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|password|token)\s*[:=]\s*["\']?)[^\s"\',;}{]{6,}'), r'\1[REDACTED]'),
+    (re.compile(r'\b(?:sk-(?:ant-|proj-)?|ghp_|gho_|glpat-|xox[baprs]-|AIza)[A-Za-z0-9._-]{8,}'), '[REDACTED]'),
+)
 _MODEL_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,127}$')
 _SESSION_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
 _MAX_MODEL_CACHE_BYTES = 2 * 1024 * 1024

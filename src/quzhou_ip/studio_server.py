@@ -4,6 +4,7 @@ import json
 import mimetypes
 import os
 import re
+import signal
 import sys
 import threading
 import time
@@ -26,7 +27,7 @@ from quzhou_ip.config_loader import (
 )
 from quzhou_ip.engines.action_choreographer import resolve_action_clips
 from quzhou_ip.copy_catalog import catalog
-from quzhou_ip import chat_render, local_harness, studio_chat
+from quzhou_ip import chat_render, finals_showcase, harness_history, local_harness, studio_chat, studio_draft
 from quzhou_ip.studio_ai import StudioAI, ServiceError
 from quzhou_ip.provider_settings import ProviderSettingsStore
 from quzhou_ip.storyboard import BoardRequest, library, read_board, update_board
@@ -42,6 +43,7 @@ class StudioJobManager:
         self._jobs: dict[str, dict[str, Any]] = {}
 
     def start_generate(self, payload: dict[str, Any]) -> dict[str, Any]:
+        approved = studio_draft.prepare(payload['draft'], self.root, final=True) if 'draft' in payload else None
         ai = None
         if 'ai' in payload:
             if sys.platform == 'darwin' and not payload.get('avatar_provider'):
@@ -68,6 +70,7 @@ class StudioJobManager:
                         self._jobs[job_id]["note"] = "正在生成全平台文案、封面、配音与数字人成片..."
                     res = run_campaign(
                         studio_ai=ai,
+                        approved_pack=approved,
                         topic_id=payload.get("topic_id") or None,
                         custom_brief=(payload.get("custom_brief") or "").strip() or None,
                         platforms=payload.get("platforms") or None,
@@ -356,6 +359,7 @@ def create_studio_server(
     host: str = "127.0.0.1",
     port: int = 8765,
     root: Path = PROJECT_ROOT,
+    history_dir: Path | None = None,
 ) -> ThreadingHTTPServer:
     provider_settings = ProviderSettingsStore()
     job_manager = StudioJobManager(root=root)
@@ -368,6 +372,47 @@ def create_studio_server(
     chat_enabled = os.getenv('QUZHOU_LOCAL_CHAT', '1') == '1'
     chat_slot = threading.Lock()
     video_cut_slot = threading.Lock()
+    resolved_history_dir = history_dir
+    if resolved_history_dir is None:
+        env_history_dir = os.getenv("QUZHOU_HARNESS_HISTORY_DIR", "").strip()
+        resolved_history_dir = Path(env_history_dir) if env_history_dir else (root / harness_history.HARNESS_HISTORY_DIR_NAME)
+    history_store = harness_history.HarnessHistoryStore(resolved_history_dir, project_root=root)
+
+    def _persist_chat_turn(request: studio_chat.ChatRequest, result: dict[str, Any]) -> dict[str, Any]:
+        try:
+            trace = result.get('trace') if isinstance(result.get('trace'), dict) else None
+            cli_sid = ''
+            if request.mode != 'sandbox':
+                if trace and isinstance(trace.get('session_id'), str):
+                    cli_sid = trace['session_id'].strip()
+                elif request.session_id:
+                    cli_sid = request.session_id.strip()
+            saved = history_store.append_turn(
+                provider=request.provider,
+                prompt=request.message,
+                reply=str(result.get('reply') or ''),
+                draft=result.get('draft'),
+                fallback_draft=request.draft.model_dump() if request.draft else None,
+                platform=request.platform,
+                skill=str(result.get('skill') or ''),
+                updated_draft=bool(result.get('draft')),
+                model=request.model or '',
+                mode=request.mode,
+                cli_session_id=cli_sid,
+                trace=trace,
+                record_id=request.record_id or '',
+            )
+            return {
+                **result,
+                'history': {
+                    'record_id': saved['record_id'],
+                    'provider': saved['provider'],
+                    'file_path': saved['file_path'],
+                    'summary': saved['summary'],
+                },
+            }
+        except Exception:
+            return result
 
     class StudioHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
@@ -407,12 +452,21 @@ def create_studio_server(
             if not self._is_authorized({}):
                 self._send_json({'error': '请在 API 设置中填写工坊生成口令。'}, 401)
                 return
-            if path != '/local/chat/provider-settings' and path not in ('/local/chat/status', '/local/chat/models', '/local/chat/preview', '/local/chat/plan', '/local/chat/stream', '/local/chat/render'):
+            if path != '/local/chat/provider-settings' and path not in ('/local/chat/status', '/local/chat/models', '/local/chat/preview', '/local/chat/plan',
+                            '/local/chat/campaign', '/local/chat/stream', '/local/chat/render',
+                            '/local/chat/history/list', '/local/chat/history/get',
+                            '/local/chat/history/update', '/local/chat/history/delete'):
                 self._send_json({'error': '没有此操作。'}, 404)
                 return
             try:
                 length = int(self.headers.get('Content-Length', '0'))
-                if not 0 < length <= 65536:
+                if path == '/local/chat/campaign':
+                    limit = 512 * 1024
+                elif path == '/local/chat/history/update':
+                    limit = 256 * 1024
+                else:
+                    limit = 65536
+                if not 0 < length <= limit:
                     raise ValueError
                 payload = json.loads(self.rfile.read(length).decode('utf-8'))
                 if path == '/local/chat/provider-settings':
@@ -424,6 +478,35 @@ def create_studio_server(
                     return
                 if path == '/local/chat/models':
                     self._send_json(local_harness.all_models())
+                    return
+                if path == '/local/chat/history/list':
+                    provider = payload.get('provider') if isinstance(payload, dict) else None
+                    self._send_json(history_store.list_records(provider or None))
+                    return
+                if path == '/local/chat/history/get':
+                    if not isinstance(payload, dict):
+                        raise harness_history.HarnessHistoryError('缺少历史记录参数。', status=400)
+                    self._send_json(history_store.get_record(payload.get('provider', ''), payload.get('record_id', '')))
+                    return
+                if path == '/local/chat/history/update':
+                    if not isinstance(payload, dict):
+                        raise harness_history.HarnessHistoryError('缺少历史记录参数。', status=400)
+                    draft_payload = payload.get('draft')
+                    if draft_payload is not None and not isinstance(draft_payload, dict):
+                        raise harness_history.HarnessHistoryError('拍摄稿格式无效。', status=400)
+                    self._send_json(history_store.update_record(
+                        payload.get('provider', ''),
+                        payload.get('record_id', ''),
+                        draft=draft_payload,
+                        title=payload.get('title') if isinstance(payload.get('title'), str) else None,
+                        platform=payload.get('platform') if isinstance(payload.get('platform'), str) else None,
+                        cli_session_id=payload.get('cli_session_id') if isinstance(payload.get('cli_session_id'), str) else None,
+                    ))
+                    return
+                if path == '/local/chat/history/delete':
+                    if not isinstance(payload, dict):
+                        raise harness_history.HarnessHistoryError('缺少历史记录参数。', status=400)
+                    self._send_json(history_store.delete_record(payload.get('provider', ''), payload.get('record_id', '')))
                     return
                 if path == '/local/chat/preview':
                     request = studio_chat.ChatRequest.model_validate(payload)
@@ -452,12 +535,21 @@ def create_studio_server(
                 try:
                     if path == '/local/chat/status':
                         result = {key: local_harness.status(key) for key in ('claude', 'codex')}
+                    elif path == '/local/chat/campaign':
+                        if not isinstance(payload, dict) or 'ai' in payload:
+                            raise ServiceError('请检查六端策划请求。')
+                        from .claude_campaign import plan_campaign
+                        result = plan_campaign(payload, root)
                     else:
-                        result = studio_chat.plan(studio_chat.ChatRequest.model_validate(payload), root,
+                        chat_req = studio_chat.ChatRequest.model_validate(payload)
+                        result = studio_chat.plan(chat_req, root,
                                                   reviewed=self.headers.get('X-Studio-Reviewed'))
+                        result = _persist_chat_turn(chat_req, result)
                 finally:
                     chat_slot.release()
                 self._send_json(result)
+            except harness_history.HarnessHistoryError as exc:
+                self._send_json({'error': str(exc)}, exc.status)
             except ServiceError as exc:
                 self._send_json({'error': str(exc)}, 400)
             except (ValueError, RecursionError):
@@ -497,6 +589,7 @@ def create_studio_server(
                     on_event=emit, cancel_event=cancel,
                 )
                 if not cancel.is_set():
+                    result = _persist_chat_turn(request, result)
                     self._send_sse('done', result)
             except local_harness.HarnessStreamError as exc:
                 if not cancel.is_set():
@@ -637,6 +730,9 @@ def create_studio_server(
                     chat_preview=chat_allowed,
                     chat_stream=chat_allowed,
                     chat_workspace=chat_allowed,
+                    chat_history=chat_allowed,
+                    chat_history_dir=history_store.relative_root() if chat_allowed else '',
+                    desktop_app=os.environ.get('QUZHOU_DESKTOP_APP') == '1',
                     workspace_name=root.name if chat_allowed else '',
                 )
                 self._send_json(overview)
@@ -647,6 +743,7 @@ def create_studio_server(
                         "status": "ok",
                         "active_jobs": job_manager.active_count(),
                         "token_required": bool(studio_token),
+                        "desktop_app": os.environ.get("QUZHOU_DESKTOP_APP") == "1",
                     }
                 )
                 return
@@ -749,6 +846,15 @@ def create_studio_server(
                     return
                 self._send_json(job_manager.start_board(request), status=HTTPStatus.ACCEPTED)
                 return
+            if parsed.path == '/api/plan':
+                if not isinstance(payload, dict) or not self._is_authorized(payload):
+                    self._send_json({'error': '请检查工坊生成口令。'}, HTTPStatus.UNAUTHORIZED)
+                    return
+                try:
+                    self._send_json(studio_draft.plan(payload, root))
+                except ServiceError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
             if parsed.path == "/api/generate":
                 if not self._is_authorized(payload):
                     self._send_json({"error": "需要有效的生成口令 (X-Studio-Token)"}, status=HTTPStatus.UNAUTHORIZED)
@@ -771,7 +877,11 @@ def create_studio_server(
                 return
             self.send_error(HTTPStatus.NOT_FOUND, "Not found")
 
-    return ThreadingHTTPServer((host, port), StudioHandler)
+    class _StudioHTTPServer(ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    return _StudioHTTPServer((host, port), StudioHandler)
 
 
 def run_studio_server(
@@ -785,9 +895,17 @@ def run_studio_server(
     print(f"衢有礼 AI 文旅数字人内容工坊已启动: {url}", flush=True)
     if open_browser:
         webbrowser.open(url)
+    previous_sigterm = None
+    if threading.current_thread() is threading.main_thread():
+        def _handle_sigterm(_signum: int, _frame: Any) -> None:
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        previous_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if previous_sigterm is not None:
+            signal.signal(signal.SIGTERM, previous_sigterm)
         server.server_close()
