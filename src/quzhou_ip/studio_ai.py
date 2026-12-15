@@ -106,10 +106,12 @@ def _complete(cfg: StudioAI, prompt: str) -> str:
     return response.json()['choices'][0]['message']['content']
 
 
-def rewrite(pack: CampaignPack, cfg: StudioAI, persona: dict | None = None) -> CampaignPack:
+def rewrite(pack: CampaignPack, cfg: StudioAI, persona: dict | None = None, *, instruction: str = '') -> CampaignPack:
     if cfg.copy_provider == 'template':
         return pack
     fields = ('title', 'spoken_script', 'caption_body')
+    if instruction:
+        fields += ('cover_headline', 'cover_subheadline')
     drafts = {key: {attr: getattr(script, attr) for attr in fields} for key, script in pack.scripts.items()}
     character = ''
     if persona:
@@ -120,6 +122,8 @@ def rewrite(pack: CampaignPack, cfg: StudioAI, persona: dict | None = None) -> C
         f'{marketing_brief(pack.scripts)}'
         f'{character}主题：{pack.topic_title}。要求：{pack.compliance_notes}。草稿：{json.dumps(drafts, ensure_ascii=False)}'
     )
+    if instruction:
+        prompt += f'\n本次仅按这项要求修改，未涉及的字段逐字保留：{instruction}'
     try:
         text = _complete(cfg, prompt + '\n只返回 JSON 对象，不要解释或 Markdown 标记。')
         if not isinstance(text, str):

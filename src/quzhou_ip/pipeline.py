@@ -127,6 +127,7 @@ def run_campaign(
     cinematic_edit: bool | None = None,
     root: Path = PROJECT_ROOT,
     studio_ai: StudioAI | None = None,
+    approved_pack: CampaignPack | None = None,
 ) -> dict[str, Any]:
     runtime = load_runtime(root=root)
     if studio_ai is not None:
@@ -139,7 +140,7 @@ def run_campaign(
     elif sys.platform == 'darwin':
         tts_provider = tts_provider or 'macos_say'
     persona = load_persona(root=root)
-    pack = generate_campaign_pack(
+    pack = approved_pack or generate_campaign_pack(
         topic_id=topic_id,
         custom_brief=custom_brief,
         selected_platforms=platforms,
