@@ -46,6 +46,7 @@ def test_clawhive_skill_validates_and_packages_cleanly(tmp_path):
             'quyouli-ip/references/platforms.md',
             'quyouli-ip/scripts/studio_bridge.py',
             'quyouli-ip/.env.example',
+            'quyouli-ip/mcp.json',
         } <= names
         assert 'quyouli-ip/.env' not in names
 

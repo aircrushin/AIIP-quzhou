@@ -16,6 +16,18 @@ skills/quyouli-ip/
     └── studio_bridge.py              # 仅用 Python 标准库的合规校验 + 工坊桥接 CLI
 ```
 
+## 1.1 MCP：让帝王蟹操作网页工作台
+
+[skills/quyouli-ip/mcp.json](../skills/quyouli-ip/mcp.json) 用标准输入输出启动本机 MCP。它和网页工作台共用同一套编排、渲染队列和作品目录，提供总览、六端策划、本地分镜、确认后渲染、任务进度和作品回看。渲染必须由用户确认。
+
+在 OpenClaw 可执行：
+
+```bash
+openclaw mcp add quyouli-studio --command .venv/bin/python --arg -m --arg quzhou_ip.studio_mcp --cwd "$PWD"
+```
+
+帝王蟹若提供「MCP / 连接器」，粘贴 `mcp.json` 中的命令、参数、工作目录和环境变量。它必须和工坊运行在同一台电脑上；远程 Agent 访问不了本机素材与渲染队列。
+
 ## 2. 一键校验与打包导入
 
 生成可直接上传至网易帝王蟹（ClawHive）企业私有 Skill Hub 或客户端技能目录的 `.zip` 包（输出至 `output/clawhive/`，不会污染 Git 仓库）：

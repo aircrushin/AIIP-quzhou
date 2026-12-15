@@ -63,6 +63,7 @@ def validate_skill_dir(skill_dir: Path, repo_root: Path = PROJECT_ROOT) -> list[
         'references/actions-and-scenes.md',
         'references/platforms.md',
         'scripts/studio_bridge.py',
+        'mcp.json',
     ]
     for rel in required_files:
         if not (skill_dir / rel).is_file():

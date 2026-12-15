@@ -55,15 +55,22 @@ python3 scripts/studio_bridge.py check --text "<成稿全文>"
 3. **史实与传说边界**：烂柯遇仙等民间典故须明确为传说/典故，孔氏南宗家庙等史实须严谨，不凭空编造历史年份或交通班次。
 4. **AIGC 标识红线**：数字人音视频/图文成稿须保留「AI数字人辅助生成」合规标注提示。
 
-## 可选：直连「衢有礼 AI 内容工坊」
+## 操作网页工作台：优先使用 MCP
 
-随包脚本会读取技能目录 `.env`（见 `.env.example`）。本机工坊地址是 `http://127.0.0.1:8765`；进程环境变量优先于该文件。远程运行看不到这台电脑时，改成隧道地址。工坊离线时改为纯文本交付，不阻塞对话。
+当宿主提供 `quyouli-studio` 的 MCP 工具时，网页工作台上的操作直接调用这些工具，不再把 HTTP 地址拼进回复：
 
-常用命令：
-- 检查工坊连通性：`python3 scripts/studio_bridge.py health`
-- 离线合规与分镜校验：`python3 scripts/studio_bridge.py check --text "..." --shots-file draft.json`
-- 调用工坊生成六端底稿并返回预览链接：`python3 scripts/studio_bridge.py plan --brief "降温水亭门夜游配炭炉烤饼"`
-- 将分镜整理为工坊标准 Draft JSON：`python3 scripts/studio_bridge.py draft --title "水亭门蓝调夜游" --platform douyin --shots-file shots.json`
+1. `studio_overview`：看人设、素材、选题和本机能力。
+2. `studio_plan_copy`：策划六端文案，不渲染。
+3. `studio_storyboard`：把一句话排成可改拍摄稿，和网页「单片精剪」的本地编排相同。
+4. `studio_render`：用户明确确认后才调用，并且必须传 `confirmed: true`。它进入网页工作台同一条本机渲染队列。
+5. `studio_job`、`studio_campaigns`、`studio_campaign`：查看进度、作品和成片链接。
+
+没有这些工具时，退回随包脚本。脚本读取技能目录 `.env`（见 `.env.example`），本机地址是 `http://127.0.0.1:8765`；进程环境变量优先。工坊离线时改为纯文本交付。
+
+- 连通性：`python3 scripts/studio_bridge.py health`
+- 合规校验：`python3 scripts/studio_bridge.py check --text "..." --shots-file draft.json`
+- 六端底稿：`python3 scripts/studio_bridge.py plan --brief "降温水亭门夜游配炭炉烤饼"`
+- 分镜 JSON：`python3 scripts/studio_bridge.py draft --title "水亭门蓝调夜游" --platform douyin --shots-file shots.json`
 
 ## 输出原则
 

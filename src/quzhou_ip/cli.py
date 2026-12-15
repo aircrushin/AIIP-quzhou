@@ -127,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     studio.add_argument("--host", default="127.0.0.1", help="监听地址，默认 127.0.0.1")
     studio.add_argument("--port", type=int, default=8765, help="监听端口，默认 8765")
     studio.add_argument("--open", action="store_true", help="启动后自动在默认浏览器打开")
+    sub.add_parser("mcp", help="以标准输入输出提供网页工作台同款 MCP 工具")
 
     args = parser.parse_args(argv)
     if args.command == "topics":
@@ -172,6 +173,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "studio":
         run_studio_server(host=args.host, port=args.port, open_browser=args.open, root=PROJECT_ROOT)
         return 0
+    if args.command == "mcp":
+        from quzhou_ip.studio_mcp import serve
+
+        return serve(PROJECT_ROOT)
     return 1
 
 
