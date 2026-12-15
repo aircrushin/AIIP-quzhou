@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { ArrowDownToLine, Check, CircleAlert, FilePenLine, GitCompareArrows, PenLine, Square, X } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { channels, fields, fieldKeys, keys, type Channel, type Draft, type Field } from '@/lib/campaign';
 import { editSpan, type changedFields } from '@/lib/campaign-review';
 import type { CampaignPhase, CampaignPreview } from '@/lib/campaign-stream';
-import './campaign-canvas.css';
 
 export type CampaignRun = {
   message: string;
@@ -18,7 +20,6 @@ export type CampaignRun = {
 };
 
 export type CampaignReview = { before: Draft; after: Draft; changes: ReturnType<typeof changedFields> };
-const phases = [{ key: 'preparing', label: '接收简报' }, { key: 'writing', label: '撰写文稿' }, { key: 'checking', label: '校验稿件' }] as const;
 const order: Field[] = ['title', 'spoken_script', 'caption_body', 'cover_headline', 'cover_subheadline'];
 
 function statusText(run: CampaignRun | null, hasDraft: boolean) {
@@ -44,11 +45,21 @@ export function CampaignCanvas({ run, active, draft, review, comparing, followin
   const visibleCopy = copy ?? priorCopy;
   const running = run?.state === 'running';
   const liveField = running && run.phase === 'writing' && run.latest?.channel === active ? run.latest.field : undefined;
-  const phaseIndex = phases.findIndex(phase => phase.key === run?.phase);
   const targets = draft ? keys : run?.targets ?? keys;
   const edited = review?.changes[active] ?? [];
   const canCompare = !!review && Object.keys(review.changes).length > 0;
   const newestText = liveField ? copy?.[liveField] : undefined;
+  const tabStrip = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const strip = tabStrip.current;
+    const tab = strip?.querySelector('[aria-selected="true"]');
+    if (!strip || !tab) return;
+    const box = strip.getBoundingClientRect();
+    const selected = tab.getBoundingClientRect();
+    if (selected.right > box.right) strip.scrollLeft += selected.right - box.right;
+    else if (selected.left < box.left) strip.scrollLeft += selected.left - box.left;
+  }, [active]);
 
   useLayoutEffect(() => {
     if (pane.current) pane.current.scrollTop = 0;
@@ -61,71 +72,64 @@ export function CampaignCanvas({ run, active, draft, review, comparing, followin
     else if (line.top < box.top) pane.current.scrollTop -= box.top - line.top + 28;
   }, [newestText, liveField, following]);
 
-  return <section className="campaign-canvas" aria-label="六端创作画布">
-    <header className="canvas-header">
-      <div className="canvas-ident"><FilePenLine aria-hidden="true" /><div><p>衢有礼 · 创作画布</p><h2>{channels[active]}文稿</h2></div></div>
-      <div className="canvas-tools">
-        {running && run.method === 'claude' && <Button size="sm" variant="outline" onClick={onStop}><Square />停止</Button>}
-        {run?.state === 'interrupted' && <Button size="sm" variant="ghost" onClick={onDismiss}><X />关闭预览</Button>}
-        {!run && canCompare && <Button size="sm" variant={comparing ? 'secondary' : 'ghost'} aria-pressed={comparing} onClick={onCompare}><GitCompareArrows />{comparing ? '返回编辑' : '查看本轮改动'}</Button>}
-      </div>
+  return <Card render={<section />} className="min-w-0 shadow-none before:hidden" aria-label="六端创作画布">
+    <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+      <CardTitle render={<h2 />} className="text-base">{channels[active]}文稿</CardTitle>
+      {running && run.method === 'claude' && <Button size="sm" variant="outline" onClick={onStop}>停止</Button>}
+      {run?.state === 'interrupted' && <Button size="sm" variant="ghost" onClick={onDismiss}>关闭预览</Button>}
+      {!run && canCompare && <Button size="sm" variant={comparing ? 'secondary' : 'outline'} aria-pressed={comparing} onClick={onCompare}>{comparing ? '返回编辑' : '查看本轮改动'}</Button>}
     </header>
-    <nav className="canvas-platforms" aria-label="六端文稿">
-      {targets.map((channel, index) => {
-        const received = !!run?.preview[channel];
-        const writing = running && run.phase === 'writing' && run.latest?.channel === channel;
-        const count = review?.changes[channel]?.length ?? 0;
-        return <button type="button" key={channel} className="canvas-platform" aria-pressed={active === channel}
-          onClick={() => onSelect(channel)}>
-          <span className="canvas-platform-inner"><span className="canvas-platform-index" aria-hidden="true">0{index + 1}</span>{channels[channel]}</span>
-          {writing ? <PenLine className="canvas-platform-indicator" aria-label="正在写" />
-            : received ? <Check className="canvas-platform-indicator canvas-arrival" aria-label="已收到片段" />
-            : !run && count > 0 ? <span className="canvas-change-count" aria-label={`${count} 处改动`}>{count}</span> : null}
-        </button>;
-      })}
-    </nav>
-    <div className="canvas-meta">
-      <div role="status" className="canvas-status">
-        <span className="canvas-status-dot" data-live={running ? 'true' : undefined} aria-hidden="true" />
-        {outsideRun ? '不在本轮范围，显示原稿' : statusText(run, !!draft)}
+    <Tabs value={active} onValueChange={value => {
+      if (targets.includes(value as Channel)) onSelect(value as Channel);
+    }} className="min-w-0 gap-0">
+      <div ref={tabStrip} className="overflow-x-auto border-b px-3 sm:px-5">
+        <TabsList variant="underline" size="sm" aria-label="六端文稿">
+          {targets.map(channel => {
+            const received = !!run?.preview[channel];
+            const writing = running && run.phase === 'writing' && run.latest?.channel === channel;
+            const count = review?.changes[channel]?.length ?? 0;
+            return <TabsTab key={channel} value={channel} onClick={() => { if (running && active === channel) onSelect(channel); }}>
+              {channels[channel]}
+              {writing || received ? <span className="text-xs font-normal text-muted-foreground">{writing ? '撰写中' : '有片段'}</span>
+                : !run && count > 0 ? <Badge variant="secondary" size="sm" aria-label={`${count} 处改动`}>{count}</Badge> : null}
+            </TabsTab>;
+          })}
+        </TabsList>
       </div>
-      {running && <button type="button" className="canvas-follow" aria-pressed={following} onClick={onFollow}><ArrowDownToLine aria-hidden="true" />{following ? '自动跟随已开启' : '回到实时'}</button>}
-      {!run && comparing && <span className="canvas-review-meta">{edited.length ? `${edited.length} 个字段有改动` : '当前平台没有改动'}</span>}
-    </div>
-    {running && <ol className="canvas-phases" aria-label="本轮进度">
-      {phases.map((phase, index) => <li key={phase.key} data-state={index < phaseIndex ? 'done' : index === phaseIndex ? 'active' : undefined}
-        aria-current={index === phaseIndex ? 'step' : undefined}><span aria-hidden="true">{index < phaseIndex ? <Check /> : index + 1}</span>{phase.label}</li>)}
-    </ol>}
-    <div ref={pane} className="canvas-scroll" aria-label={`${channels[active]}稿纸`} tabIndex={run || comparing ? 0 : undefined}
-      onWheel={event => { if (running && following && event.deltaY < 0 && event.currentTarget.scrollTop > 0) onSelect(active); }}
-      onTouchStart={event => { touchY.current = event.touches[0]?.clientY ?? null; }}
-      onTouchMove={event => {
-        if (running && following && touchY.current !== null && (event.touches[0]?.clientY ?? 0) > touchY.current + 10 && event.currentTarget.scrollTop > 0) onSelect(active);
-      }}
-      onKeyDown={event => { if (running && following && ['ArrowUp', 'PageUp', 'Home'].includes(event.key)) onSelect(active); }}>
-      <div className="canvas-paper" key={active}>
-        {run ? visibleCopy ? order.map(field => visibleCopy[field] && <section className="canvas-live-field" key={field}>
-          <h3>{fields[field]}</h3>
-          <p data-title={field === 'title' ? 'true' : undefined}>{visibleCopy[field]}{field === liveField && <span className="canvas-caret" aria-hidden="true" ref={caret} />}</p>
-        </section>) : <div className="canvas-blank">
-          <span className="canvas-blank-icon"><PenLine aria-hidden="true" /></span>
-          <p>{running ? `${channels[active]}的文字还没到` : '本轮没有收到这个平台的片段'}</p>
-          {running && <span>{run.method === 'claude' ? '收到第一句就显示，无需等整篇。' : '稿件返回后会在这里打开。'}</span>}
-        </div> : comparing && review ? edited.length ? order.filter(field => edited.includes(field)).map(field => {
-          const before = review.before.scripts[active][field];
-          const after = review.after.scripts[active][field];
-          const { prefix, removed, added, suffix } = editSpan(before, after);
-          return <section className="canvas-diff" key={field}>
-            <h3>{fields[field]}</h3>
-            <p><span className="canvas-diff-label">原稿</span><span>{prefix}{removed && <del>{removed}</del>}{suffix}</span></p>
-            <p><span className="canvas-diff-label">本轮</span><span>{prefix}{added && <ins>{added}</ins>}{suffix}</span></p>
-          </section>;
-        }) : <div className="canvas-blank"><span className="canvas-blank-icon"><Check aria-hidden="true" /></span><p>这个平台没改动</p><span>切到带数字的平台，查看改动。</span></div> : children}
-      </div>
-    </div>
-    {run && <footer className="canvas-footer"><span>{Object.keys(run.preview).length} / {run.targets.length} 端收到文稿片段</span><span>{running ? '仅预览，校验通过才入稿' : '片段未保存'}</span></footer>}
-    {run?.reason && <p className="canvas-error" role="alert"><CircleAlert aria-hidden="true" />{run.reason}</p>}
-  </section>;
+      {(run || comparing) && <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
+        <span role="status">{outsideRun ? '不在本轮范围，显示原稿' : run ? statusText(run, !!draft) : edited.length ? `${edited.length} 个字段有改动` : '当前平台没有改动'}</span>
+        {running && <Button size="sm" variant="ghost" aria-pressed={following} onClick={onFollow}>{following ? '暂停跟随' : '回到实时'}</Button>}
+      </div>}
+      <TabsPanel value={active} tabIndex={-1}>
+        <div ref={pane} className="min-h-48 max-h-[57dvh] overflow-auto px-4 py-5 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring sm:max-h-[61dvh] sm:px-6 sm:py-6 [scrollbar-gutter:stable]" aria-label={`${channels[active]}稿纸`} tabIndex={run || comparing ? 0 : undefined}
+          onWheel={event => { if (running && following && event.deltaY < 0 && event.currentTarget.scrollTop > 0) onSelect(active); }}
+          onTouchStart={event => { touchY.current = event.touches[0]?.clientY ?? null; }}
+          onTouchMove={event => {
+            if (running && following && touchY.current !== null && (event.touches[0]?.clientY ?? 0) > touchY.current + 10 && event.currentTarget.scrollTop > 0) onSelect(active);
+          }}
+          onKeyDown={event => { if (running && following && ['ArrowUp', 'PageUp', 'Home'].includes(event.key)) onSelect(active); }}>
+          <div key={active} className="space-y-5">
+            {run ? visibleCopy ? order.map(field => visibleCopy[field] && <section className="max-w-[65ch] space-y-1 wrap-anywhere" key={field}>
+              <h3 className="text-xs font-medium text-muted-foreground">{fields[field]}</h3>
+              <p className={field === 'title' ? 'text-lg leading-relaxed font-semibold whitespace-pre-wrap' : 'text-sm leading-7 whitespace-pre-wrap'}>{visibleCopy[field]}{field === liveField && <span className="ml-0.5 inline-block h-[0.95em] w-0.5 translate-y-[0.11em] bg-foreground motion-safe:animate-caret-blink" aria-hidden="true" ref={caret} />}</p>
+            </section>) : <p className="py-5 text-sm text-muted-foreground">{running ? `等待${channels[active]}文稿` : '本轮没有收到这个平台的片段'}</p>
+              : comparing && review ? edited.length ? order.filter(field => edited.includes(field)).map(field => {
+                const before = review.before.scripts[active][field];
+                const after = review.after.scripts[active][field];
+                const { prefix, removed, added, suffix } = editSpan(before, after);
+                return <section className="max-w-[65ch] space-y-2 wrap-anywhere not-first:border-t not-first:pt-4" key={field}>
+                  <h3 className="text-sm font-medium">{fields[field]}</h3>
+                  <p className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 text-sm leading-7 whitespace-pre-wrap"><span className="text-xs leading-7 text-muted-foreground">原稿</span><span>{prefix}{removed && <del className="text-muted-foreground">{removed}</del>}{suffix}</span></p>
+                  <p className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 text-sm leading-7 whitespace-pre-wrap"><span className="text-xs leading-7 text-muted-foreground">本轮</span><span>{prefix}{added && <ins className="rounded-sm bg-muted font-medium underline-offset-2">{added}</ins>}{suffix}</span></p>
+                </section>;
+              }) : <p className="py-5 text-sm text-muted-foreground">这个平台没有改动。切换到带数字的平台查看。</p> : children}
+          </div>
+        </div>
+      </TabsPanel>
+    </Tabs>
+    {run && <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-4 py-3 text-xs text-muted-foreground sm:px-6"><span>{Object.keys(run.preview).length} / {run.targets.length} 端收到文稿片段</span><span>{running ? '仅预览，校验通过才入稿' : '片段未保存'}</span></footer>}
+    {run?.reason && <Alert className="mx-4 mb-4 w-auto wrap-anywhere sm:mx-6">{run.reason}</Alert>}
+  </Card>;
 }
 
 export function mostRecentField(copy: Partial<Record<Field, string>>, previous?: Partial<Record<Field, string>>) {

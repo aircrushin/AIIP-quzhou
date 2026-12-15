@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, FileText, MessagesSquare, Plus, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
 import { emptyChat, planPayload, type ChatState } from '@/lib/chat';
 import { planShots } from '@/lib/api';
 import { useCampaignPlanner } from './useCampaignPlanner';
@@ -162,9 +163,9 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
   function editor(field: Field, rows: number) {
     if (!page || !copy) return null;
     return <label className="grid gap-2 text-sm font-medium">
-      <span>{fields[field]}{review?.changes[active]?.includes(field) && <span className="ml-2 text-xs font-medium text-[var(--canvas-ink)]">本轮有改动</span>}{field === 'spoken_script' && <span className="ml-2 text-xs font-normal text-muted-foreground">约 {Math.ceil(copy.spoken_script.length / 4)} 秒</span>}</span>
-      <textarea aria-label={fields[field]} rows={rows} disabled={locked} value={copy[field]} maxLength={limits[field]}
-        className="w-full resize-y rounded-lg border bg-background px-3 py-2.5 text-[15px] leading-7 font-normal focus-visible:outline-primary"
+      <span>{fields[field]}{review?.changes[active]?.includes(field) && <span className="ml-2 text-xs font-normal text-muted-foreground">本轮有改动</span>}{field === 'spoken_script' && <span className="ml-2 text-xs font-normal text-muted-foreground">约 {Math.ceil(copy.spoken_script.length / 4)} 秒</span>}</span>
+      <Textarea aria-label={fields[field]} rows={rows} disabled={locked} value={copy[field]} maxLength={limits[field]}
+        className="font-normal [&>textarea]:field-sizing-fixed [&>textarea]:min-h-0 [&>textarea]:resize-y [&>textarea]:py-2 [&>textarea]:leading-6"
         onBlur={() => { editing.current = false; }} onChange={e => {
           setReview(null);
           if (!editing.current) { checkpoint(); editing.current = true; }
@@ -175,16 +176,16 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
     </label>;
   }
   const portrait = overview.persona.portrait_url;
-  const composer = <div className="rounded-2xl border bg-background p-3 shadow-xs focus-within:border-primary/70 sm:p-4">
-    <textarea aria-label="给小礼的消息" maxLength={1000} rows={page ? 2 : 3} disabled={locked} value={input}
+  const composer = <Card className="gap-2 p-3 shadow-none before:hidden focus-within:border-ring sm:p-4">
+    <Textarea unstyled aria-label="给小礼的消息" maxLength={1000} rows={page ? 2 : 3} disabled={locked} value={input}
       placeholder={page ? '例如：小红书标题改成：分你半块烤饼' : '例如：带家人夜游水亭门，哪一处值得停下来看看？'}
-      className="w-full resize-none bg-transparent text-base leading-7 outline-none" onChange={e => setInput(e.target.value)}
+      className="block [&>textarea]:field-sizing-fixed [&>textarea]:min-h-0 [&>textarea]:resize-none [&>textarea]:bg-transparent [&>textarea]:p-0 [&>textarea]:leading-7" onChange={e => setInput(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void send(); } }} />
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
       {planner.selector}
-      <Button size="sm" loading={pending} disabled={!input.trim() || locked} onClick={() => void send()}>{page ? '发送' : '和小礼起稿'}<ArrowUp /></Button>
+      <Button size="sm" loading={pending} disabled={!input.trim() || locked} onClick={() => void send()}>{page ? '发送' : '和小礼起稿'}</Button>
     </div>
-  </div>;
+  </Card>;
   const feedback = error && <p className="text-sm leading-6 text-destructive" role="alert">{error}</p>;
   if (!page && !run) return <XiaoliWelcome portrait={portrait} choices={overview.topics}
     disabled={locked} onChoose={topic => void send(topic)}>
@@ -193,18 +194,18 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
     {canClip && <a href="#clip" className="inline-flex text-sm text-muted-foreground underline-offset-4 hover:underline">已有单片稿？进入分镜精剪</a>}
   </XiaoliWelcome>;
 
-  return <section className="campaign-workspace space-y-4">
+  return <section className="space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       {page && <>
         <Button variant="ghost" size="sm" disabled={locked} onClick={() => {
           if (!window.confirm('开始新主题会清空当前六端草稿，已生成的作品不受影响。继续吗？')) return;
           setPage(null); setUndo([]); setInput(''); setDelivery(false); setRun(null); setReview(null); setComparing(false); setError('');
-        }}><Plus />新建</Button>
-        <Button size="sm" variant="ghost" disabled={!undo.length || locked} onClick={revert}><Undo2 />撤回</Button>
+        }}>新建</Button>
+        <Button size="sm" variant="ghost" disabled={!undo.length || locked} onClick={revert}>撤回</Button>
       </>}
       <div className="inline-flex gap-1 lg:hidden" aria-label="创作工作区视图">
-        <Button size="sm" variant={!showEditor ? 'secondary' : 'ghost'} aria-pressed={!showEditor} onClick={() => setShowEditor(false)}><MessagesSquare />对话</Button>
-        <Button size="sm" variant={showEditor ? 'secondary' : 'ghost'} aria-pressed={showEditor} onClick={() => setShowEditor(true)}><FileText />画布</Button>
+        <Button size="sm" variant={!showEditor ? 'secondary' : 'ghost'} aria-pressed={!showEditor} onClick={() => setShowEditor(false)}>对话</Button>
+        <Button size="sm" variant={showEditor ? 'secondary' : 'ghost'} aria-pressed={showEditor} onClick={() => setShowEditor(true)}>画布</Button>
       </div>
       {page && <Button size="sm" className="ml-auto" disabled={locked || !!problem} onClick={() => { setRun(null); setDelivery(!delivery); setShowEditor(true); }}>{delivery ? '返回画布' : '生成作品'}</Button>}
     </div>
@@ -228,13 +229,13 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
         {delivery && draft ? options(draft) : <CampaignCanvas run={run} active={documentChannel} draft={draft} review={review} comparing={comparing} following={pinned === null}
           onSelect={selectChannel} onCompare={() => setComparing(prev => !prev)} onFollow={() => pin(pinned === null ? documentChannel : null)}
           onStop={() => controller.current?.abort()} onDismiss={() => { setRun(null); if (!page && run) setInput(run.message); }}>
-          <div className="canvas-editor-entry space-y-5">
+          <div className="space-y-5">
             {editor('title', 1)}
             {video && editor('spoken_script', 5)}
             {editor('caption_body', video ? 6 : 13)}
             <div className="grid gap-4 sm:grid-cols-2">{editor('cover_headline', 2)}{editor('cover_subheadline', 2)}</div>
             {showEditor && error && <div className="lg:hidden">{feedback}</div>}
-            {video && canClip && <button className="cursor-pointer text-sm underline" disabled={locked || !!problem} onClick={() => void openClip()}>用当前口播创建单片分镜</button>}
+            {video && canClip && <Button size="sm" variant="outline" disabled={locked || !!problem} onClick={() => void openClip()}>用当前口播创建单片分镜</Button>}
           </div>
         </CampaignCanvas>}
       </div>
