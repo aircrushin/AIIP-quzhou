@@ -148,6 +148,8 @@ interface Props {
   onRender: (payload: ChatRender) => void;
 }
 
+const exportPlatforms = Object.keys(platforms);
+
 type OpenMenu = null | 'history' | 'export' | 'planner' | 'mention' | 'skill';
 
 function extractMentions(message: string, assets: Library) {
@@ -198,6 +200,7 @@ export function ChatStudio({
   const [customModelOpen, setCustomModelOpen] = useState(false);
   const [customModelDraft, setCustomModelDraft] = useState('');
   const [customModelError, setCustomModelError] = useState('');
+  const [exportSelection, setExportSelection] = useState<string[] | null>(null);
   const [engine, setEngine] = useState<ChatRender['engine']>('local_preview');
   const [status, setStatus] = useState<Connections | null>(null);
   const [scope, setScope] = useState(defaultContext);
@@ -238,6 +241,7 @@ export function ChatStudio({
   const lastSyncedKeyRef = useRef<string>('');
 
   const { draft, turns, platform } = state;
+  const selectedPlatforms = exportSelection ?? [platform];
   const issue = draft ? draftIssue(draft) : '';
   const disabled = busy || !!pending;
   const online = provider !== 'local';
@@ -1101,26 +1105,26 @@ export function ChatStudio({
                     <div className="rounded-lg border border-border bg-muted/50 px-3 py-2">
                       <div className="font-medium text-foreground">{draft.title || '未命名短片'}</div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
-                        {draft.shots.length} 镜 · 预计 {Math.ceil(timeline.totalDuration)} 秒 · {platforms[platform]}
+                        {draft.shots.length} 镜 · 预计 {Math.ceil(timeline.totalDuration)} 秒
                       </div>
                     </div>
 
-                    <label className="block space-y-1">
-                      <span className="text-[11px] font-medium text-muted-foreground">发布平台与画幅</span>
-                      <select
-                        aria-label="导出画幅"
-                        disabled={disabled}
-                        value={platform}
-                        onChange={e => updateChat({ ...state, platform: e.target.value })}
-                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-[12.5px] text-foreground outline-none focus:border-foreground"
-                      >
-                        {Object.entries(platforms).map(([key, name]) => (
-                          <option key={key} value={key}>
-                            {name}
-                          </option>
+                    <fieldset disabled={disabled} className="space-y-1.5">
+                      <legend className="text-[11px] font-medium text-muted-foreground">发布平台与画幅（可多选）</legend>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {exportPlatforms.map(key => (
+                          <label key={key} className="flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-2 py-1.5 has-checked:border-ring has-disabled:cursor-not-allowed has-disabled:opacity-50">
+                            <input type="checkbox" className="shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring"
+                              checked={selectedPlatforms.includes(key)} onChange={e => {
+                                const checked = e.target.checked;
+                                setExportSelection(previous => exportPlatforms.filter(id => id === key
+                                  ? checked : (previous ?? [platform]).includes(id)));
+                              }} />
+                            {platforms[key]}
+                          </label>
                         ))}
-                      </select>
-                    </label>
+                      </div>
+                    </fieldset>
 
                     <label className="block space-y-1">
                       <span className="text-[11px] font-medium text-muted-foreground">出片引擎</span>
@@ -1143,6 +1147,10 @@ export function ChatStudio({
                       </p>
                     )}
 
+                    {activeJob?.kind === 'chat' && activeJob.status === 'running' && (
+                      <p role="status" className="text-muted-foreground">{activeJob.note}</p>
+                    )}
+
                     {activeJob && activeJob.status === 'failed' && activeJob.error && (
                       <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-1.5 text-destructive-foreground">
                         {activeJob.note}：{activeJob.error}
@@ -1151,31 +1159,37 @@ export function ChatStudio({
 
                     {engine === 'cloud_film' && macos ? (
                       <CloudFilmOptions draft={draft} assets={assets} disabled={disabled || !!issue}
-                        savedProviders={savedProviders}
-                        onSubmit={cloud => {
-                          setOpenMenu(null);
-                          onRender({ draft: cleanDraft(draft), platform, engine: 'cloud_film', cloud });
-                        }} />
+                        savedProviders={savedProviders} selectedCount={selectedPlatforms.length} allCount={exportPlatforms.length}
+                        onSubmit={(cloud, all) => onRender({ draft: cleanDraft(draft),
+                          platforms: all ? exportPlatforms : selectedPlatforms, engine: 'cloud_film', cloud })} />
                     ) : (
                       <>
                         <p className="text-[11px] leading-5 text-muted-foreground">
                           {!macos
                             ? '请在 Mac 上打开工坊以生成视频。'
-                            : `${engine === 'wav2lip' ? '口型版仅供非商业内部评估。' : ''}确认后在本机渲染，不调用云端。成片会进入工坊历史。`}
+                            : `${engine === 'wav2lip' ? '口型版仅供非商业内部评估。' : ''}各平台按对应画幅在本机生成，成片会进入工坊历史。`}
                         </p>
 
-                        <button
-                          type="button"
-                          disabled={!macos || !!issue || disabled}
-                          onClick={() => {
-                            setOpenMenu(null);
-                            if (engine !== 'cloud_film') onRender({ draft: cleanDraft(draft), platform, engine });
-                          }}
-                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-[12.5px] font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                          <Clapperboard className="size-3.5" />
-                          {busy ? '任务进行中…' : engine === 'wav2lip' ? '确认生成口型视频' : '确认生成有声预览'}
-                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={!macos || !!issue || disabled || !selectedPlatforms.length}
+                            onClick={() => {
+                              if (engine !== 'cloud_film') onRender({ draft: cleanDraft(draft), platforms: selectedPlatforms, engine });
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-[12.5px] font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
+                          >
+                            <Clapperboard className="size-3.5" />
+                            导出所选（{selectedPlatforms.length}）
+                          </button>
+                          <button type="button" disabled={!macos || !!issue || disabled}
+                            onClick={() => {
+                              if (engine !== 'cloud_film') onRender({ draft: cleanDraft(draft), platforms: exportPlatforms, engine });
+                            }}
+                            className="cursor-pointer rounded-lg border border-input bg-background py-2 text-[12.5px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45">
+                            一键导出全平台
+                          </button>
+                        </div>
                       </>
                     )}
                   </>

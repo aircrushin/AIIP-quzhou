@@ -184,6 +184,7 @@ export default function App() {
           }
           if (job.status === 'failed') {
             stopPolling();
+            if (job.kind === 'chat' && job.result?.campaign_id) await loadStudio(job.result.campaign_id);
             return;
           }
           pollTimerRef.current = window.setTimeout(tick, 2200);

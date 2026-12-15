@@ -115,8 +115,7 @@ class CloudFilm(_Strict):
         return key
 
 
-class RenderRequest(_Strict):
-    platform: VideoPlatform
+class _RenderOptions(_Strict):
     draft: Draft
     engine: Literal['local_preview', 'wav2lip', 'cloud_film']
     cloud: CloudFilm | None = Field(default=None, exclude=True, repr=False)
@@ -135,6 +134,25 @@ class RenderRequest(_Strict):
             if 'quzhou_kaobing' in ids:
                 raise ServiceError('烤饼图库为外地示意图，请先将该镜换为衢州实景。')
         return self
+
+
+class RenderRequest(_RenderOptions):
+    platform: VideoPlatform
+
+
+class BatchRenderRequest(_RenderOptions):
+    platforms: list[VideoPlatform] = Field(min_length=1, max_length=5)
+
+    @field_validator('platforms')
+    @classmethod
+    def unique_platforms(cls, platforms: list[VideoPlatform]) -> list[VideoPlatform]:
+        if len(platforms) != len(set(platforms)):
+            raise ServiceError('导出平台不能重复。')
+        return platforms
+
+    def renders(self) -> list[RenderRequest]:
+        return [RenderRequest(platform=platform, draft=self.draft, engine=self.engine, cloud=self.cloud)
+                for platform in self.platforms]
 
 
 class _Reply(_Strict):

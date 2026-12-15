@@ -16,7 +16,7 @@ export type CloudFilm = {
   sync_model?: 'lipsync-2' | 'lipsync-2-pro';
   voice: string; speed: number; scenes: string[]; confirmed: true;
 };
-export type ChatRender = { draft: ChatDraft; platform: string } & (
+export type ChatRender = { draft: ChatDraft; platforms: string[] } & (
   | { engine: 'local_preview' | 'wav2lip'; cloud?: never }
   | { engine: 'cloud_film'; cloud: CloudFilm }
 );

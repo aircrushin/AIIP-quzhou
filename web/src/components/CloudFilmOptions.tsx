@@ -10,10 +10,12 @@ type Props = {
   assets: Library;
   disabled: boolean;
   savedProviders: ProviderStatus | null;
-  onSubmit: (cloud: CloudFilm) => void;
+  selectedCount: number;
+  allCount: number;
+  onSubmit: (cloud: CloudFilm, all: boolean) => void;
 };
 
-export function CloudFilmOptions({ draft, assets, disabled, savedProviders, onSubmit }: Props) {
+export function CloudFilmOptions({ draft, assets, disabled, savedProviders, selectedCount, allCount, onSubmit }: Props) {
   const [speechModel, setSpeechModel] = useState<CloudFilm['speech_model']>('speech-2.8-hd');
   const [videoModel, setVideoModel] = useState<CloudFilm['video_model']>('MiniMax-Hailuo-2.3');
   const [syncModel, setSyncModel] = useState<NonNullable<CloudFilm['sync_model']> | ''>('');
@@ -69,13 +71,20 @@ export function CloudFilmOptions({ draft, assets, disabled, savedProviders, onSu
         {!savedProviders?.sync && <p>请先在 <a href="#settings" className="underline underline-offset-4">API 设置</a> 保存 Sync 密钥。</p>}
       </div>}
       <div aria-live="polite" className="text-muted-foreground">
-        <p className="font-medium text-foreground">配音 {chars} 字 / {draft.shots.length} 次 · 视频 {selected.length} 条 · 口型 {syncModel ? 1 : 0} 次</p>
-        台词与所选照片将发往 MiniMax。按服务商实际用量计费，失败也可能扣费。
+        <p className="font-medium text-foreground">每平台：配音 {chars} 字 / {draft.shots.length} 次 · 视频 {selected.length} 条 · 口型 {syncModel ? 1 : 0} 次</p>
+        <p>所选 {selectedCount} 个平台，全平台 {allCount} 个。每个平台单独生成并计费，失败也可能扣费。</p>
+        台词与所选照片将发往 MiniMax。
       </div>
-      <button type="button" disabled={disabled || !savedProviders?.minimax || (!!syncModel && !savedProviders.sync)}
-        className="w-full cursor-pointer rounded-lg bg-primary py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
-        onClick={() => onSubmit({ speech_model: speechModel, video_model: videoModel, voice, speed,
-          scenes: selected, confirmed: true, ...(syncModel && { sync_model: syncModel }) })}>确认付费生成</button>
+      <div className="grid grid-cols-2 gap-2">
+        {[false, true].map(all => (
+          <button key={String(all)} type="button" disabled={disabled || (!all && !selectedCount) || !savedProviders?.minimax || (!!syncModel && !savedProviders.sync)}
+            className={`w-full cursor-pointer rounded-lg py-2 font-medium disabled:cursor-not-allowed disabled:opacity-45 ${all ? 'border border-input bg-background hover:bg-muted' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
+            onClick={() => onSubmit({ speech_model: speechModel, video_model: videoModel, voice, speed,
+              scenes: selected, confirmed: true, ...(syncModel && { sync_model: syncModel }) }, all)}>
+            {all ? '确认付费导出全平台' : `确认付费导出所选（${selectedCount}）`}
+          </button>
+        ))}
+      </div>
     </fieldset>
   );
 }

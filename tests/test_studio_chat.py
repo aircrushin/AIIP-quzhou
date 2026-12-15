@@ -409,6 +409,47 @@ def test_render_uses_approved_draft_once(server, monkeypatch):
     assert 'draft' not in job
 
 
+@pytest.mark.parametrize('fail_platform', [None, 'xiaohongshu'])
+def test_render_platform_batch(server, monkeypatch, fail_platform):
+    draft = local('逐字：水亭门。')['draft']
+    platforms = ['douyin', 'xiaohongshu', 'shipinhao', 'bilibili', 'weibo']
+    rendered = []
+
+    def fake_render(req, root, progress):
+        assert req.draft.model_dump() == draft
+        rendered.append(req.platform)
+        progress('合成中')
+        if req.platform == fail_platform:
+            raise ServiceError('测试渲染失败')
+        return {'campaign_id': f'fixture-{req.platform}', 'platform': req.platform}
+
+    monkeypatch.setattr(chat_render, 'render', fake_render)
+    payload = {'draft': draft, 'platforms': platforms, 'engine': 'local_preview'}
+    response = server.post('/local/chat/render', json=payload)
+    assert response.status_code == 202
+    for _ in range(50):
+        job = server.get('/api/jobs/' + response.json()['job_id']).json()
+        if job['status'] != 'running':
+            break
+        time.sleep(.01)
+    assert rendered == platforms
+    assert job['result']['campaign_id'] == 'fixture-douyin'
+    if fail_platform:
+        assert job['status'] == 'failed'
+        assert '4/5' in job['note']
+        assert '小红书：测试渲染失败' in job['error']
+    else:
+        assert job['status'] == 'completed'
+        assert job['note'] == '已导出 5 个平台'
+
+
+@pytest.mark.parametrize('platforms', [[], ['douyin', 'douyin'], ['wechat'], ['invalid', 'douyin']])
+def test_render_rejects_invalid_platform_batches(server, monkeypatch, platforms):
+    monkeypatch.setattr(chat_render, 'render', lambda *_: pytest.fail('must not render'))
+    payload = {'draft': local('逐字：水亭门。')['draft'], 'platforms': platforms, 'engine': 'local_preview'}
+    assert server.post('/local/chat/render', json=payload).status_code == 400
+
+
 def _parse_sse(text: str) -> list[tuple[str, dict]]:
     frames: list[tuple[str, dict]] = []
     for raw in text.strip().split('\n\n'):

@@ -22,6 +22,7 @@ from quzhou_ip.config_loader import (
     load_action_library,
     load_broll_library,
     load_persona,
+    load_platforms,
     load_runtime,
     macos_avatar_provider,
 )
@@ -147,8 +148,11 @@ class StudioJobManager:
         threading.Thread(target=_worker, daemon=True).start()
         return dict(job)
 
-    def start_chat_render(self, req: studio_chat.RenderRequest) -> dict[str, Any]:
+    def start_chat_render(self, req: studio_chat.RenderRequest | studio_chat.BatchRenderRequest) -> dict[str, Any]:
         req.draft.check_assets(library(self.root))
+        renders = req.renders() if isinstance(req, studio_chat.BatchRenderRequest) else [req]
+        multiple = len(renders) > 1
+        labels = load_platforms(self.root) if multiple else {}
         job_id = uuid.uuid4().hex[:10]
         job = dict(job_id=job_id, kind='chat', status='running', created_at=time.time(),
                    note='等待本机渲染…', result=None, error=None)
@@ -162,15 +166,28 @@ class StudioJobManager:
                 job['note'] = note
 
         def worker() -> None:
-            try:
-                with self._gpu_lock:
-                    result = chat_render.render(req, self.root, progress)
-                with self._lock:
-                    job.update(status='completed', note='小礼的短片已生成', result=result)
-            except Exception as exc:
-                with self._lock:
-                    job.update(status='failed', note='对话出片失败', error=str(exc) if isinstance(exc, ServiceError)
-                               else '请检查本机 Chrome、FFmpeg、中文语音和素材。草稿仍可修改后重试。')
+            result = None
+            failures = []
+            with self._gpu_lock:
+                for index, render in enumerate(renders, 1):
+                    label = labels.get(render.platform, {}).get('label', render.platform)
+                    prefix = f'{index}/{len(renders)} · {label}：' if multiple else ''
+                    progress(f'{prefix}开始渲染')
+                    try:
+                        output = chat_render.render(render, self.root, lambda note: progress(prefix + note))
+                        if result is None:
+                            result = output
+                    except Exception as exc:
+                        error = str(exc) if isinstance(exc, ServiceError) else '请检查本机 Chrome、FFmpeg、中文语音和素材。草稿仍可修改后重试。'
+                        failures.append(f'{label}：{error}' if multiple else error)
+            with self._lock:
+                if failures:
+                    note = (f'已导出 {len(renders) - len(failures)}/{len(renders)} 个平台，成功成片已保存到历史'
+                            if multiple else '对话出片失败')
+                    job.update(status='failed', note=note, result=result, error='；'.join(failures))
+                else:
+                    note = f'已导出 {len(renders)} 个平台' if multiple else '小礼的短片已生成'
+                    job.update(status='completed', note=note, result=result)
 
         threading.Thread(target=worker, daemon=True).start()
         return dict(job)
@@ -513,7 +530,9 @@ def create_studio_server(
                     self._send_json(studio_chat.preview(request, root))
                     return
                 if path == '/local/chat/render':
-                    request = studio_chat.RenderRequest.model_validate(provider_settings.film_payload(payload))
+                    data = provider_settings.film_payload(payload)
+                    schema = studio_chat.BatchRenderRequest if isinstance(data, dict) and 'platforms' in data else studio_chat.RenderRequest
+                    request = schema.model_validate(data)
                     self._send_json(job_manager.start_chat_render(request), 202)
                     return
                 if path == '/local/chat/stream':
