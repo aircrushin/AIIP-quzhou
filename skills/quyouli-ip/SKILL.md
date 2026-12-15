@@ -57,7 +57,7 @@ python3 scripts/studio_bridge.py check --text "<成稿全文>"
 
 ## 可选：直连「衢有礼 AI 内容工坊」
 
-当运行环境配置了 `QUZHOU_STUDIO_URL`（默认 `http://127.0.0.1:8765`，或已穿透的公网工坊地址）时，可调用随包零依赖脚本 `scripts/studio_bridge.py` 完成真机联动；**若工坊离线或未配置，优雅降级为纯文本交付并附带分镜 JSON，不报错阻塞对话**。
+随包脚本会读取技能目录 `.env`（见 `.env.example`）。本机工坊地址是 `http://127.0.0.1:8765`；进程环境变量优先于该文件。远程运行看不到这台电脑时，改成隧道地址。工坊离线时改为纯文本交付，不阻塞对话。
 
 常用命令：
 - 检查工坊连通性：`python3 scripts/studio_bridge.py health`

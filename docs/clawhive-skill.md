@@ -28,10 +28,9 @@ skills/quyouli-ip/
 
 1. **帝王蟹客户端 / 企业私有 Skill Hub 上传**：将打包生成的 `output/clawhive/quyouli-ip-clawhive-skill.zip` 上传至帝王蟹「技能」→「自定义/企业私有技能」；也可在帝王蟹对话中导入文件夹 `skills/quyouli-ip/`。
 2. **本地 OpenClaw / Agent 目录挂载**：直接将 `skills/quyouli-ip` 复制或软链到 `~/.openclaw/skills/quyouli-ip` 或 `~/.agents/skills/quyouli-ip`。
-3. **可选环境变量（开启真机工坊联动）**：
-   - `QUZHOU_STUDIO_URL`：本机工坊地址（默认 `http://127.0.0.1:8765`）或 Cloudflare/Tailscale 公网穿透地址。
-   - `QUZHOU_STUDIO_TOKEN`：工坊开启生成口令保护时传入的 `X-Studio-Token`。
-   - **离线兜底**：即使现场断网或未启动工坊，Skill 仍可完整执行人格对话、分镜编排与离线合规自检（`studio_bridge.py check`）。
+3. **本机工坊已写入 Skill 目录**：复制 [skills/quyouli-ip/.env.example](../skills/quyouli-ip/.env.example) 为 `skills/quyouli-ip/.env`。当前本机配置是 `QUZHOU_STUDIO_URL=http://127.0.0.1:8765`，生成口令留空（工坊未开启口令）。脚本会自行读取该文件，进程里已有的同名变量优先；`.env` 不进 Git，也不进导入 zip。
+   - 远程帝王蟹看不到这台电脑的 `127.0.0.1`。Skill 若跑在别的机器上，把地址改成隧道公网地址，并在工坊开启口令后填写 `QUZHOU_STUDIO_TOKEN`。
+   - **离线兜底**：工坊没开时，人格对话、分镜编排和 `studio_bridge.py check` 仍可用。
 
 ## 3. 随包 CLI 工具用法
 

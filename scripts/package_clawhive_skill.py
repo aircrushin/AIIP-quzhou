@@ -13,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SKILL_DIR = PROJECT_ROOT / 'skills' / 'quyouli-ip'
 DEFAULT_OUTPUT_ZIP = PROJECT_ROOT / 'output' / 'clawhive' / 'quyouli-ip-clawhive-skill.zip'
 
-EXCLUDED_NAMES = {'.DS_Store', 'Thumbs.db', '__pycache__'}
+EXCLUDED_NAMES = {'.DS_Store', 'Thumbs.db', '__pycache__', '.env'}
 EXCLUDED_SUFFIXES = {'.pyc', '.pyo'}
 
 
@@ -102,6 +102,8 @@ def package_skill(skill_dir: Path, output_zip: Path, repo_root: Path = PROJECT_R
     with zipfile.ZipFile(output_zip, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(skill_dir.rglob('*')):
             if any(part in EXCLUDED_NAMES for part in path.parts):
+                continue
+            if path.name.startswith('.env.') and path.name != '.env.example':
                 continue
             if path.is_dir() or path.suffix in EXCLUDED_SUFFIXES:
                 continue

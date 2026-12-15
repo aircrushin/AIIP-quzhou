@@ -19,6 +19,30 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+SKILL_ENV = Path(__file__).resolve().parents[1] / '.env'
+
+
+def apply_env_file(path: Path) -> None:
+    """Fill missing variables from a KEY=VALUE file. Existing process env wins."""
+    try:
+        raw = path.read_text(encoding='utf-8')
+    except OSError:
+        return
+    for line in raw.splitlines():
+        item = line.strip()
+        if not item or item.startswith('#') or '=' not in item:
+            continue
+        key, value = item.split('=', 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+def _load_skill_env() -> None:
+    apply_env_file(SKILL_ENV)
+
+
 VALID_ACTIONS = {
     'action_zuoyi',
     'action_explain',
@@ -138,11 +162,13 @@ def check_compliance(
 
 
 def _studio_url(cli_url: str | None) -> str:
+    _load_skill_env()
     url = (cli_url or os.environ.get('QUZHOU_STUDIO_URL') or 'http://127.0.0.1:8765').strip()
     return url.rstrip('/')
 
 
 def _studio_token(cli_token: str | None) -> str:
+    _load_skill_env()
     return (cli_token or os.environ.get('QUZHOU_STUDIO_TOKEN') or '').strip()
 
 

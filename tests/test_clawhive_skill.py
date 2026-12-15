@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import threading
 import zipfile
@@ -44,7 +45,20 @@ def test_clawhive_skill_validates_and_packages_cleanly(tmp_path):
             'quyouli-ip/references/actions-and-scenes.md',
             'quyouli-ip/references/platforms.md',
             'quyouli-ip/scripts/studio_bridge.py',
+            'quyouli-ip/.env.example',
         } <= names
+        assert 'quyouli-ip/.env' not in names
+
+
+def test_skill_env_file_fills_only_missing_values(tmp_path, monkeypatch):
+    bridge = _load_module('studio_bridge_env', BRIDGE_PATH)
+    env_file = tmp_path / '.env'
+    env_file.write_text('QUZHOU_STUDIO_URL=http://example.invalid\nQUZHOU_STUDIO_TOKEN=local-token\n# 注释\n', encoding='utf-8')
+    monkeypatch.setenv('QUZHOU_STUDIO_URL', 'http://127.0.0.1:8765')
+    monkeypatch.delenv('QUZHOU_STUDIO_TOKEN', raising=False)
+    bridge.apply_env_file(env_file)
+    assert os.environ['QUZHOU_STUDIO_URL'] == 'http://127.0.0.1:8765'
+    assert os.environ['QUZHOU_STUDIO_TOKEN'] == 'local-token'
 
 
 def test_bridge_compliance_guardrails_and_storyboard_validation():
