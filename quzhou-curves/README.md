@@ -14,7 +14,7 @@ sh quzhou-curves/build.sh
 
 ## 参考音轨对照版
 
-20 秒对照稿以 `timeline-reference.json` 对齐参考片剪辑节奏，约 15.96 秒开始聚字。原版文件不受影响。已有本地参考视频时，可以从仓库根目录重制；将 `./reference.mp4` 替换为该文件路径：
+20 秒对照稿以 `timeline-reference.json` 对齐参考片剪辑节奏：约 8.64–15.76 秒按旋律 onset 做多字体、多字号「衢州」卡点闪字，约 16.00 秒聚字、17.28 秒片尾卡点。原版文件不受影响。已有本地参考视频时，可以从仓库根目录重制；将 `./reference.mp4` 替换为该文件路径：
 
 ```bash
 python3 quzhou-curves/render.py quzhou-curves/quzhou-curves-reference.mp4 ./reference.mp4 quzhou-curves/poster-reference.jpg --timeline quzhou-curves/timeline-reference.json

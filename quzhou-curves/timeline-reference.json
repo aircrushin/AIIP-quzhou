@@ -1,16 +1,45 @@
 {
   "fps": 25,
   "frames": 500,
-  "posterFrame": 352,
+  "posterFrame": 353,
+  "endcardBeat": 432,
   "shots": [
     [0, "tile"], [31, "temple"], [57, "wing"],
     [83, "gate"], [106, "arch"], [119, "plan"], [128, "moss"],
-    [134, "river"], [161, "estuary"], [176, "wave"], [189, "glints"],
-    [203, "oil"], [218, "bowl"], [244, "porcelain"], [255, "spice"], [267, "vapour"],
-    [275, "mountain"], [301, "relief"], [312, "etching"], [319, "pine"], [325, "strata"],
-    [333, "board"], [348, "slate"], [356, "shell"], [362, "manual"], [369, "wood"],
-    [376, "night"], [381, "pearl"], [385, "carbon"], [390, "seal"], [395, "rim"],
-    [399, "gather"], [425, "card"]
+    [134, "river"], [161, "estuary"], [176, "wave"], [190, "glints"],
+    [216, "oil"], [229, "bowl"], [242, "porcelain"], [257, "spice"], [267, "vapour"],
+    [279, "mountain"], [285, "relief"], [292, "etching"], [306, "pine"], [316, "strata"],
+    [326, "board"], [333, "slate"], [339, "shell"], [345, "manual"], [349, "wood"],
+    [353, "carbon"], [356, "night"], [361, "seal"], [368, "pearl"], [372, "manual"],
+    [376, "slate"], [379, "carbon"], [383, "night"], [390, "seal"], [394, "rim"],
+    [400, "gather"], [432, "card"]
   ],
-  "words": [[244, "衢州"], [333, ""], [348, "衢州"], [399, ""]]
+  "words": [[216, "衢州"], [400, ""]],
+  "flashes": [
+    {"frame": 216, "text": "衢州", "style": "song_light",     "size": 64,  "spacing": 30, "y": 452, "tilt": 3.2},
+    {"frame": 229, "text": "衢州", "style": "weibei",         "size": 96,  "spacing": 6,  "y": 436, "tilt": 1.8},
+    {"frame": 242, "text": "衢州", "style": "fangsong",       "size": 72,  "spacing": 42, "y": 450, "tilt": 3.8},
+    {"frame": 257, "text": "衢州", "style": "pingfang_ultra", "size": 114, "spacing": 18, "y": 426, "tilt": 0.0},
+    {"frame": 267, "text": "衢州", "style": "xingkai",        "size": 132, "spacing": 10, "y": 416, "tilt": 4.5},
+    {"frame": 279, "text": "衢州", "style": "song_black",     "size": 88,  "spacing": 8,  "y": 396, "tilt": 2.0},
+    {"frame": 285, "text": "衢州", "style": "lanting_light",  "size": 136, "spacing": 36, "y": 394, "tilt": 0.0, "outline": true},
+    {"frame": 292, "text": "衢州", "style": "kaiti",          "size": 104, "spacing": 22, "y": 392, "tilt": 3.5},
+    {"frame": 306, "text": "衢州", "style": "toppan_mincho",  "size": 152, "spacing": 6,  "y": 388, "tilt": 2.2},
+    {"frame": 316, "text": "衢州", "style": "yuanti",         "size": 116, "spacing": 28, "y": 398, "tilt": 3.0},
+    {"frame": 326, "text": "衢州", "style": "pingfang_semi",  "size": 144, "spacing": 10, "y": 424, "tilt": 0.0},
+    {"frame": 333, "text": "衢州", "style": "lingwai",        "size": 174, "spacing": 20, "y": 410, "tilt": 4.5},
+    {"frame": 339, "text": "衢州", "style": "fangsong",       "size": 120, "spacing": 48, "y": 436, "tilt": 3.2},
+    {"frame": 345, "text": "衢州", "style": "lanting_heavy",  "size": 182, "spacing": 4,  "y": 412, "tilt": 0.0},
+    {"frame": 349, "text": "衢州", "style": "xingkai",        "size": 146, "spacing": 18, "y": 426, "tilt": 5.0},
+    {"frame": 353, "text": "衢州", "style": "song_light",     "size": 192, "spacing": 32, "y": 402, "tilt": 2.8},
+    {"frame": 356, "text": "衢州", "style": "toppan_gothic",  "size": 128, "spacing": 8,  "y": 434, "tilt": 0.0, "outline": true},
+    {"frame": 361, "text": "衢州", "style": "weibei",         "size": 198, "spacing": 8,  "y": 398, "tilt": 3.0},
+    {"frame": 368, "text": "衢州", "style": "pingfang_ultra", "size": 154, "spacing": 44, "y": 420, "tilt": 0.0},
+    {"frame": 372, "text": "衢州", "style": "kaiti_black",    "size": 208, "spacing": 6,  "y": 396, "tilt": 3.5},
+    {"frame": 376, "text": "衢州", "style": "noto",           "size": 136, "spacing": 26, "y": 430, "tilt": 2.5},
+    {"frame": 379, "text": "衢州", "style": "toppan_mincho",  "size": 192, "spacing": 12, "y": 404, "tilt": 2.0},
+    {"frame": 383, "text": "衢州", "style": "yuanti",         "size": 218, "spacing": 8,  "y": 392, "tilt": 3.2, "outline": true},
+    {"frame": 390, "text": "衢州", "style": "xingkai",        "size": 168, "spacing": 22, "y": 414, "tilt": 5.2},
+    {"frame": 394, "text": "衢州", "style": "song_black",     "size": 232, "spacing": 16, "y": 388, "tilt": 2.5}
+  ]
 }
