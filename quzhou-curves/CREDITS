@@ -16,5 +16,5 @@
 ## 字体与原创内容
 
 - Noto Serif SC Medium、Cormorant Garamond Medium Italic：分别取自 Fontsource 的 `@fontsource/noto-serif-sc@5.3.2` 和 `@fontsource/cormorant-garamond@5.3.1`，按 [SIL Open Font License 1.1](https://openfontlicense.org/) 使用。`fonts/` 内保留许可文本，字体已做字形子集化和改名。
-- 石梁与山脊是烂柯山题材的程序化演绎，并非测绘或实拍。瓦釉、蓝晒、卤油、瓷纹、蒸汽、矿物纹、棋子微距、棋谱、片尾动效与音轨为本片独立制作。
-- [用户指定参考片](https://x.com/claudeai/status/2102435511222890900/video/1)仅供剪辑与质感分析，未将其图像、商标或音乐用于成片。
+- 石梁与山脊是烂柯山题材的程序化演绎，并非测绘或实拍。瓦釉、蓝晒、卤油、瓷纹、蒸汽、矿物纹、棋子微距、棋谱、片尾动效与 22 秒版音轨为本片独立制作。
+- 22 秒原创配乐版未使用[用户指定参考片](https://x.com/claudeai/status/2102435511222890900/video/1)的任何画面、商标或音轨。20 秒参考音轨版使用该参考片音轨，不使用其画面或商标；供本地对比，公开发布前请确认音轨使用授权。

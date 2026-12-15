@@ -1,0 +1,16 @@
+{
+  "fps": 25,
+  "frames": 500,
+  "posterFrame": 352,
+  "shots": [
+    [0, "tile"], [31, "temple"], [57, "wing"],
+    [83, "gate"], [106, "arch"], [119, "plan"], [128, "moss"],
+    [134, "river"], [161, "estuary"], [176, "wave"], [189, "glints"],
+    [203, "oil"], [218, "bowl"], [244, "porcelain"], [255, "spice"], [267, "vapour"],
+    [275, "mountain"], [301, "relief"], [312, "etching"], [319, "pine"], [325, "strata"],
+    [333, "board"], [348, "slate"], [356, "shell"], [362, "manual"], [369, "wood"],
+    [376, "night"], [381, "pearl"], [385, "carbon"], [390, "seal"], [395, "rim"],
+    [399, "gather"], [425, "card"]
+  ],
+  "words": [[244, "衢州"], [301, "的弧线"], [333, ""], [348, "衢州的弧线"], [399, ""]]
+}

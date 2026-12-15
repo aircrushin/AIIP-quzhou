@@ -11,3 +11,13 @@ sh quzhou-curves/build.sh
 ```
 
 可用 `PYTHON` 指定已装依赖的解释器。生成 `quzhou-curves.mp4` 和 `poster.jpg`，不需要网络；成品和 `out/` 不纳入版本控制。`timeline.json` 是画面与配乐共用的帧级时间线，[导演处理](TREATMENT.md) 说明各段的画面与声音设计。
+
+## 参考音轨对照版
+
+20 秒对照稿以 `timeline-reference.json` 对齐参考片剪辑节奏，约 15.96 秒开始聚字。原版文件不受影响。已有本地参考视频时，可以从仓库根目录重制；将 `./reference.mp4` 替换为该文件路径：
+
+```bash
+python3 quzhou-curves/render.py quzhou-curves/quzhou-curves-reference.mp4 ./reference.mp4 quzhou-curves/poster-reference.jpg --timeline quzhou-curves/timeline-reference.json
+```
+
+对照版仅使用[指定参考片](https://x.com/claudeai/status/2102435511222890900/video/1)的音轨，不使用其视频画面。参考视频及音轨不随源文件分发；此版供本地对比，公开发布前请确认音轨使用授权。
