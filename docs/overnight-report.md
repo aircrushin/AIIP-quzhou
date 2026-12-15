@@ -10,10 +10,10 @@
 本次采用 4 路无冲突并行子代理（Wave 1）+ 端到端串联与真实浏览器验收（Wave 2），紧扣「衢有礼」AI 文旅 IP 赛道主线完成以下升级：
 
 ### 1. 「衢有礼」IP 档案展厅 & 决赛主片《这一手，你先》故事板
-- **后端解析与结构化数据**（`src/quzhou_ip/finals_showcase.py` + `tests/test_finals_showcase.py`，18 项测试）：
+- **后端解析与结构化数据**（`src/quzhou_ip/finals_showcase.py` + `tests/test_finals_showcase.py`，7 项测试）：
   - 结构化加载 `config/ip_persona.yaml` 的宋韵五色体系（青瓷黛 `#4E7B73` / 书院鎏金 `#C6A469` / 朱砂红 `#B83B2A` / 宣纸米白 `#F5F1E8` / 徽墨炭黑 `#22252A`）、服化道文化意象、南孔爷爷/快乐小鹿/衢有礼 IP 矩阵定位、开场/收尾金句与合规底线。
   - 完整解析 `docs/finals/quyouli_60s.md` 与 `quyouli_60s.srt` 的 60 秒 17 镜三幕故事板（含 56.00s 落子高潮、客/礼对白、声画剪点、拍摄与录音执行单及素材合规防误用提示），内置 3 套可直接导入单片精剪的预设剧本（全片精选 60s / 围棋落子高潮 20s / 南孔古城寻礼 25s）。
-- **宋韵青瓷前端展厅**（`web/src/components/QuyouliProfile.tsx`、`FinalsStoryboard.tsx`、`Storyboard.tsx`、`web/src/lib/finals.ts` + `web/test/finals.test.ts`，10 项测试）：
+- **宋韵青瓷前端展厅**（`web/src/components/QuyouliProfile.tsx`、`FinalsStoryboard.tsx`、`Storyboard.tsx`、`web/src/lib/finals.ts` + `web/test/finals.test.ts`，5 项测试）：
   - **小礼档案**：写实主形象 / 全身立绘 / 3D 盲盒国潮 / 三视图设定稿 / 3D 设定稿交互切换 + ESC 关闭大图 Lightbox、一键复制 HEX 色卡、IP 矩阵互补卡、服化道意象与金句复制。
   - **《这一手，你先》60s 故事板**：60 秒三幕等比可视化时间轴与 56s 落子高潮标记、按幕筛选、客/礼区分卡片、合规提示及 **「一键导入单片精剪」**（已打通 `/api/overview` → `App.tsx` → `#clip` 单片精剪）。
 
@@ -51,5 +51,5 @@
 ## 三、关于工作树未提交改动的说明
 
 遵守 `CLAUDE.md`「只提交本次会话可安全分离的新改动，保留用户与其他会话的已有改动」原则：
-- 本次可独立成包的 5 组改动已按功能拆分为规范本地提交（见最终回复中的提交短哈希列表），每个提交均不依赖工作树中其他未提交文件。
-- 与会话前已有未提交改动存在交叉或依赖的文件（`studio_server.py`、`App.tsx`、`types/studio.ts`、`ChatStudio.tsx`、`web/src/components/chat/`、`chat-studio-helpers.ts`、`desktop/macos/`、`video_cut.py`、`harness_history.py`、`engines/cloud_lipsync.py` 及对应联动测试）均已全量验证通过并完整保留在工作树中，待你核对原未提交改动后统一拆分提交。
+- 独立功能已拆分提交至本地分支 `feat/quyouli-storyboard-film`，未执行 `git push`。继 `5d975fc`、`8329b4a`、`28e0f1d`、`260650f` 之后，又提交了思鲁阁与知识库（`aaecb0a`）、素材核验（`7a32a6e`）、展厅加载（`687cf42`）、六端定稿（`aa68ae6`）、本机对话历史与工坊接入（`889e66c`）、macOS 桌面端（`64dd2c9`）。
+- 工坊接口、对话页和导航同时改了历史记录与六端定稿，无法按文件再拆，因合并进 `889e66c`。比赛导出目录 `衢有礼_AI文旅数字人IP/` 仍未进仓库。
