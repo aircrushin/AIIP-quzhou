@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Plus, Undo2 } from 'lucide-react';
+import { ArrowUp, FileText, MessagesSquare, Plus, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { emptyChat, planPayload, type ChatState } from '@/lib/chat';
 import { planShots } from '@/lib/api';
 import { useCampaignPlanner } from './useCampaignPlanner';
-import { CampaignLiveDraft, type CampaignRun } from './CampaignLiveDraft';
+import { CampaignCanvas, mostRecentField, type CampaignReview, type CampaignRun } from './CampaignCanvas';
+import { changedFields } from '@/lib/campaign-review';
+import type { CampaignPreview } from '@/lib/campaign-stream';
 import { XiaoliByline, XiaoliWelcome } from './XiaoliWelcome';
 import { draftReply } from '@/lib/xiaoli-reply';
 import type { Settings } from '@/lib/ai-settings';
-import { channels, draftProblem, fieldKeys, fields, keys, limits, localChange, patch, scopeFor, type Channel, type Draft, type Field } from '@/lib/campaign';
+import { channels, draftProblem, fields, keys, limits, localChange, patch, scopeFor, type Channel, type Draft, type Field } from '@/lib/campaign';
 import type { OverviewPayload, TopicItem } from '@/types/studio';
 
 const storage = 'quyouli-six-v1';
@@ -31,12 +33,17 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [run, setRun] = useState<CampaignRun | null>(null);
+  const [review, setReview] = useState<CampaignReview | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [pinned, setPinned] = useState<Channel | null>(null);
+  const pinnedRef = useRef<Channel | null>(null);
   const controller = useRef<AbortController | null>(null);
   const [delivery, setDelivery] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const editing = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const active = page?.active ?? 'douyin';
+  const documentChannel = run ? pinned ?? run.latest?.channel ?? (run.targets.includes(active) ? active : run.targets[0]) : active;
   const draft = page?.draft;
   const copy = draft?.scripts[active];
   const video = active !== 'weibo' && active !== 'wechat_mp';
@@ -55,6 +62,14 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [page?.turns, pending, showEditor]);
 
+  function pin(channel: Channel | null) {
+    pinnedRef.current = channel;
+    setPinned(channel);
+  }
+  function selectChannel(channel: Channel) {
+    if (run) pin(channel);
+    else if (page) setPage({ ...page, active: channel });
+  }
   function checkpoint() {
     if (page) setUndo(prev => [...prev.slice(-19), page]);
   }
@@ -63,7 +78,7 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
     if (!previous) return;
     setPage(previous);
     setUndo(undo.slice(0, -1));
-    setRun(null); setError(''); setDelivery(false); setInput('');
+    setRun(null); setReview(null); setComparing(false); setError(''); setDelivery(false); setInput('');
   }
   async function send(topic?: TopicItem) {
     const message = topic?.title ?? input.trim();
@@ -88,19 +103,26 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
     }
     if (!local && !request) return;
     setRun(null);
+    pin(null); setComparing(false); setDelivery(false); setShowEditor(true);
     const task = new AbortController();
     controller.current = task;
     setPending(true);
-    if (request) setRun({ message, targets, method: planner.method, phase: 'writing', preview: {}, state: 'running' });
+    if (request) setRun({ message, targets, method: planner.method, phase: planner.method === 'claude' ? 'preparing' : 'writing', preview: {}, state: 'running' });
+    const received: CampaignPreview = {};
+    let latest: Channel | undefined;
     try {
       const next = local ?? await request?.(event => {
         if (task.signal.aborted) return;
-        setRun(prev => {
-          if (!prev) return prev;
-          if (event.type === 'phase') return { ...prev, phase: event.phase };
-          if (!targets.includes(event.channel)) return prev;
-          return { ...prev, preview: { ...prev.preview, [event.channel]: event.fields } };
-        });
+        if (event.type === 'phase') {
+          setRun(prev => prev && { ...prev, phase: event.phase });
+          return;
+        }
+        if (!targets.includes(event.channel)) return;
+        const field = mostRecentField(event.fields, received[event.channel]);
+        received[event.channel] = event.fields;
+        if (field) latest = event.channel;
+        setRun(prev => prev && { ...prev, preview: { ...prev.preview, [event.channel]: event.fields },
+          latest: field ? { channel: event.channel, field } : prev.latest });
       }, task.signal);
       task.signal.throwIfAborted();
       if (!next) throw new Error('未收到完整文稿，请重试。');
@@ -110,8 +132,11 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
         next.scripts[key].spoken_script.length < (draft?.scripts[key].spoken_script.length ?? 0))
         && /(?:控制在|缩短到|压缩到|缩到|限制在)\s*\d+\s*秒/.test(message);
       const reply = draftReply(next, draft, shortened);
-      if (!draft || keys.some(key => fieldKeys.some(field => next.scripts[key][field] !== draft.scripts[key][field]))) checkpoint();
-      setPage({ draft: next, active: targets.includes(active) ? active : targets[0], turns: [...(page?.turns ?? []).slice(-19), { message, reply }] });
+      const changes = changedFields(draft, next);
+      if (Object.keys(changes).length) checkpoint();
+      setReview(draft ? { before: draft, after: next, changes } : null);
+      setPage({ draft: next, active: pinnedRef.current ?? latest ?? (targets.includes(active) ? active : targets[0]),
+        turns: [...(page?.turns ?? []).slice(-19), { message, reply }] });
       setRun(null); setInput(''); setDelivery(false); setShowEditor(true);
     } catch (e) {
       const reason = task.signal.aborted ? '已停止，本轮片段没有保存。' : e instanceof Error ? e.message : '暂时无法起稿，请重试。';
@@ -137,10 +162,11 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
   function editor(field: Field, rows: number) {
     if (!page || !copy) return null;
     return <label className="grid gap-2 text-sm font-medium">
-      <span>{fields[field]}{field === 'spoken_script' && <span className="ml-2 text-xs font-normal text-muted-foreground">约 {Math.ceil(copy.spoken_script.length / 4)} 秒</span>}</span>
+      <span>{fields[field]}{review?.changes[active]?.includes(field) && <span className="ml-2 text-xs font-medium text-[var(--canvas-ink)]">本轮有改动</span>}{field === 'spoken_script' && <span className="ml-2 text-xs font-normal text-muted-foreground">约 {Math.ceil(copy.spoken_script.length / 4)} 秒</span>}</span>
       <textarea aria-label={fields[field]} rows={rows} disabled={locked} value={copy[field]} maxLength={limits[field]}
         className="w-full resize-y rounded-lg border bg-background px-3 py-2.5 text-[15px] leading-7 font-normal focus-visible:outline-primary"
         onBlur={() => { editing.current = false; }} onChange={e => {
+          setReview(null);
           if (!editing.current) { checkpoint(); editing.current = true; }
           const value = e.target.value;
           setPage({ ...page, draft: patch(page.draft, [active], old => ({ ...old, [field]: value })) });
@@ -160,55 +186,57 @@ export function CampaignStudio({ overview, settings, busy, options, onClip }: {
     </div>
   </div>;
   const feedback = error && <p className="text-sm leading-6 text-destructive" role="alert">{error}</p>;
-  const live = run && <CampaignLiveDraft run={run} portrait={portrait}
-    onStop={() => controller.current?.abort()} onDismiss={() => setRun(null)} />;
-  if ((!page || !draft || !copy) && run) return <section className="mx-auto max-w-3xl space-y-4">
-    {live}
-    {run.state === 'interrupted' && <>{composer}{feedback}</>}
-  </section>;
-  if (!page || !draft || !copy) return <XiaoliWelcome portrait={portrait} choices={overview.topics}
+  if (!page && !run) return <XiaoliWelcome portrait={portrait} choices={overview.topics}
     disabled={locked} onChoose={topic => void send(topic)}>
     {composer}
     {feedback}
     {canClip && <a href="#clip" className="inline-flex text-sm text-muted-foreground underline-offset-4 hover:underline">已有单片稿？进入分镜精剪</a>}
   </XiaoliWelcome>;
 
-  return <section className="space-y-4">
+  return <section className="campaign-workspace space-y-4">
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" size="sm" disabled={locked} onClick={() => {
-        if (!window.confirm('开始新主题会清空当前六端草稿，已生成的作品不受影响。继续吗？')) return;
-        setPage(null); setUndo([]); setInput(''); setDelivery(false); setRun(null); setError('');
-      }}><Plus />新建</Button>
-      <Button size="sm" variant="ghost" disabled={!undo.length || locked} onClick={revert}><Undo2 />撤回</Button>
-      <Button size="sm" variant="outline" className="lg:hidden" onClick={() => { setShowEditor(!showEditor); setDelivery(false); }}>{showEditor ? '对话' : '画布'}</Button>
-      <Button size="sm" className="ml-auto" disabled={locked || !!problem} onClick={() => { setDelivery(!delivery); setShowEditor(true); }}>{delivery ? '返回编辑' : '生成作品'}</Button>
+      {page && <>
+        <Button variant="ghost" size="sm" disabled={locked} onClick={() => {
+          if (!window.confirm('开始新主题会清空当前六端草稿，已生成的作品不受影响。继续吗？')) return;
+          setPage(null); setUndo([]); setInput(''); setDelivery(false); setRun(null); setReview(null); setComparing(false); setError('');
+        }}><Plus />新建</Button>
+        <Button size="sm" variant="ghost" disabled={!undo.length || locked} onClick={revert}><Undo2 />撤回</Button>
+      </>}
+      <div className="inline-flex gap-1 lg:hidden" aria-label="创作工作区视图">
+        <Button size="sm" variant={!showEditor ? 'secondary' : 'ghost'} aria-pressed={!showEditor} onClick={() => setShowEditor(false)}><MessagesSquare />对话</Button>
+        <Button size="sm" variant={showEditor ? 'secondary' : 'ghost'} aria-pressed={showEditor} onClick={() => setShowEditor(true)}><FileText />画布</Button>
+      </div>
+      {page && <Button size="sm" className="ml-auto" disabled={locked || !!problem} onClick={() => { setRun(null); setDelivery(!delivery); setShowEditor(true); }}>{delivery ? '返回画布' : '生成作品'}</Button>}
     </div>
     {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(280px,35%)_minmax(0,1fr)]">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(260px,31%)_minmax(0,1fr)]">
       <aside aria-label="与小礼对话" className={`${showEditor ? 'hidden lg:flex' : 'flex'} min-w-0 flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100dvh-11rem)]`}>
         <XiaoliByline portrait={portrait} />
-        <div ref={log} role="log" aria-label="创作对话记录" className="max-h-[45dvh] flex-1 space-y-5 overflow-auto text-sm leading-6 break-words lg:max-h-none">
-          {page.turns.map(({ message, reply }, i) => <div key={i} className="space-y-3"><p className="ml-auto w-fit max-w-[92%] rounded-xl bg-accent px-3 py-2 whitespace-pre-wrap"><span className="sr-only">你：</span>{message}</p><p className="max-w-[34em] whitespace-pre-wrap"><span className="sr-only">小礼：</span>{reply}</p></div>)}
+        <div ref={log} role="log" aria-label="创作对话记录" className="max-h-[48dvh] flex-1 space-y-5 overflow-auto text-sm leading-6 break-words lg:max-h-none">
+          {page?.turns.map(({ message, reply }, i) => <div key={i} className="space-y-3"><p className="ml-auto w-fit max-w-[92%] rounded-xl bg-accent px-3 py-2 whitespace-pre-wrap"><span className="sr-only">你：</span>{message}</p><p className="max-w-[34em] whitespace-pre-wrap"><span className="sr-only">小礼：</span>{reply}</p></div>)}
+          {run && <div className="space-y-3"><p className="ml-auto w-fit max-w-[92%] rounded-xl bg-accent px-3 py-2 whitespace-pre-wrap"><span className="sr-only">你：</span>{run.message}</p>
+            <p className="max-w-[34em] text-muted-foreground">{run.state === 'running' ? '我在画布上写，收到的文稿片段会直接显示。' : '这轮没有保存，你可以重试。'}</p>
+            {run.state === 'interrupted' && !page && <Button size="sm" variant="outline" onClick={() => { setRun(null); setInput(run.message); }}>返回起稿</Button>}
+          </div>}
         </div>
         {pending && !run && <p role="status" className="text-sm text-muted-foreground">正在处理当前请求…</p>}
         {feedback}
-        <p className="text-sm leading-5 text-muted-foreground">不点名时只改{channels[active]}。要一起改，可以说「六端」。</p>
+        {draft && <p className="text-sm leading-5 text-muted-foreground">不点名时只改{channels[active]}。要一起改，可以说「六端」。</p>}
         {composer}
       </aside>
-      <div className={`${run || showEditor ? '' : 'hidden lg:block'} min-w-0 space-y-4`}>
-        {live}
-        {run?.state === 'running' ? null : delivery ? options(draft) : <div className="space-y-5 rounded-xl border bg-background p-4 sm:p-6">
-          <nav aria-label="六端文稿" className="flex flex-wrap gap-x-4 gap-y-2 border-b">
-            {keys.map(key => <button key={key} disabled={pending} aria-pressed={key === active} onClick={() => setPage({ ...page, active: key })}
-              className="cursor-pointer border-b-2 border-transparent pb-2 text-sm text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary">{channels[key]}</button>)}
-          </nav>
-          {editor('title', 1)}
-          {video && editor('spoken_script', 5)}
-          {editor('caption_body', video ? 6 : 13)}
-          <div className="grid gap-4 sm:grid-cols-2">{editor('cover_headline', 2)}{editor('cover_subheadline', 2)}</div>
-          {showEditor && error && <div className="lg:hidden">{feedback}</div>}
-          {video && canClip && <button className="cursor-pointer text-sm underline" disabled={locked || !!problem} onClick={() => void openClip()}>用当前口播创建单片分镜</button>}
-        </div>}
+      <div className={`${showEditor ? '' : 'hidden lg:block'} min-w-0`}>
+        {delivery && draft ? options(draft) : <CampaignCanvas run={run} active={documentChannel} draft={draft} review={review} comparing={comparing} following={pinned === null}
+          onSelect={selectChannel} onCompare={() => setComparing(prev => !prev)} onFollow={() => pin(pinned === null ? documentChannel : null)}
+          onStop={() => controller.current?.abort()} onDismiss={() => { setRun(null); if (!page && run) setInput(run.message); }}>
+          <div className="canvas-editor-entry space-y-5">
+            {editor('title', 1)}
+            {video && editor('spoken_script', 5)}
+            {editor('caption_body', video ? 6 : 13)}
+            <div className="grid gap-4 sm:grid-cols-2">{editor('cover_headline', 2)}{editor('cover_subheadline', 2)}</div>
+            {showEditor && error && <div className="lg:hidden">{feedback}</div>}
+            {video && canClip && <button className="cursor-pointer text-sm underline" disabled={locked || !!problem} onClick={() => void openClip()}>用当前口播创建单片分镜</button>}
+          </div>
+        </CampaignCanvas>}
       </div>
     </div>
   </section>;
