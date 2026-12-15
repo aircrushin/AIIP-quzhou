@@ -31,9 +31,19 @@
 - **本机渲染**默认使用 Mac 中文语音和已有动作，不同步口型；可选 Wav2Lip 仅供内部非商业评估。每次按确认稿生成单平台新批次，多平台营销包仍走「策划出片」。
 - 对话仅限直接访问本机工坊；已生成的批次仍受原隧道分享规则影响。详见[平台调研、接入边界、样片与复验步骤](docs/chat-studio/README.md)。
 
-### macOS 快速启动
+### macOS 原生桌面端（推荐）
 
-在项目根目录双击 `启动衢有礼.command`。它在需要时创建虚拟环境、安装项目依赖、构建网页，然后打开 http://127.0.0.1:8765 。保留终端窗口，按 Control+C 停止。首次安装需要联网，需预装 Google Chrome（放在「应用程序」）、FFmpeg、uv 或 Python 3.10+、Node.js 22.12+ 和 pnpm。
+运行一次构建脚本即可在项目根目录生成可双击运行的原生 macOS 应用 `衢有礼内容工坊.app`（Swift + WKWebView，支持拖入「应用程序」或固定到程序坞）：
+
+```bash
+./scripts/build_macos_app.sh
+```
+
+桌面端会自动拉起并托管本机 `quzhou-ip studio` 后端、补全 Homebrew / `~/.local/bin` / nvm PATH（支持 Claude Code、Codex 与 FFmpeg），并在退出时自动回收后端进程；菜单栏提供打开项目目录、打开 `output/` 成片目录、刷新/缩放、重启后端与查看后端日志。
+
+### macOS 终端脚本启动
+
+也可在项目根目录双击 `启动衢有礼.command`。它在需要时创建虚拟环境、安装项目依赖、构建网页，然后打开 http://127.0.0.1:8765 。保留终端窗口，按 Control+C 停止。首次安装需要联网，需预装 Google Chrome（放在「应用程序」）、FFmpeg、uv 或 Python 3.10+、Node.js 22.12+ 和 pnpm。
 
 - **Mac 默认本地生成**：在「策划出片」直接点「生成本地口型视频」。使用内置模板、系统中文语音 Tingting 和 Wav2Lip GAN 调优版（原版梅尔频谱，25 fps 下口型晚 2 帧 / 80 ms），无需 API Key。可在「本机视频引擎」改选「快速预览（不同步口型）」，或取消本地生成以使用云端。默认将中文字幕直接合入画面，不依赖播放器或 libass。
 - **本机口型环境**：需要 Swift 编译器、macOS Vision 与已安装 `onnxruntime`、`opencv-python`、`numpy`、`scipy`、`librosa`、`soundfile` 的 Python。默认使用创建工坊虚拟环境的基础 Python，可在 `config/runtime.yaml` 的 `avatar.wav2lip.python_exe` 指定解释器。新机器需先运行 `python3 -IB quyouli-film/lipsync-test/weights.py wav2lip_gan_96` 下载并校验模型，生成时不自动下载。仅供内部评估，公开使用前请核实 [Wav2Lip 授权](https://github.com/Rudrabha/Wav2Lip#license-and-citation) 和配音授权。
