@@ -3,6 +3,7 @@ import { Check, Clapperboard, Copy, Film, Mic, Palette, ShieldCheck, Sparkles, V
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ChatState } from '@/lib/chat';
+import { cityIpCompanions, isCityIpCompanion, type CityIpCompanion } from '@/lib/city-ip-companions';
 import { buildQuyouliIntroSeed, resolveRichPersona, type RichPersonaDetail } from '@/lib/finals';
 import type { Library, PersonaInfo } from '@/types/studio';
 
@@ -43,6 +44,8 @@ export function QuyouliProfile({
   const [portraitMode, setPortraitMode] = useState<'real' | 'illustrated'>('real');
   const [copiedKey, setCopiedKey] = useState<string>('');
   const [showSpecs, setShowSpecs] = useState(false);
+  const [selectedCompanion, setSelectedCompanion] = useState<CityIpCompanion | null>(null);
+  const companion = selectedCompanion ? cityIpCompanions[selectedCompanion] : null;
 
   const hasIllustrated = Boolean(detail.illustrated_portrait_url && detail.illustrated_portrait_url !== detail.portrait_url);
   const activePortrait =
@@ -65,8 +68,8 @@ export function QuyouliProfile({
 
   const activeVoiceTrack = assets.voices.find(v => v.id === voice) ?? assets.voices[0];
 
-  return (
-    <div className="space-y-6">
+  const primaryDossier = (
+    <div id="city-ip-dossier" className="space-y-6">
       {/* Hero Dossier Card */}
       <section className="relative overflow-hidden rounded-2xl border border-[#1C3D3A]/20 bg-gradient-to-br from-[#1C3D3A]/[0.07] via-background to-[#C99A4E]/[0.08] p-5 sm:p-6 dark:border-[#C99A4E]/25 dark:from-[#1C3D3A]/35 dark:via-background dark:to-[#C99A4E]/10">
         <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -125,8 +128,8 @@ export function QuyouliProfile({
             )}
           </div>
 
-          {/* Narrative & Matrix column */}
-          <div className="flex flex-col justify-between gap-5">
+          {/* Narrative */}
+          <div className="flex flex-col justify-center gap-5">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className="border-[#1C3D3A]/30 bg-[#1C3D3A] text-[#F7F3EA] dark:bg-[#1C3D3A]">
@@ -167,33 +170,6 @@ export function QuyouliProfile({
                   )}
                 </div>
               )}
-            </div>
-
-            {/* Quzhou City IP Complementary Matrix */}
-            <div className="space-y-2">
-              <div className="text-xs font-medium tracking-wide text-muted-foreground">衢州城市 IP 互补矩阵</div>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                {detail.ip_matrix.map(member => (
-                  <div
-                    key={member.name}
-                    className={`rounded-xl border p-3 transition-colors ${
-                      member.current
-                        ? 'border-[#1C3D3A]/45 bg-[#1C3D3A]/[0.08] dark:border-[#C99A4E]/50 dark:bg-[#1C3D3A]/35'
-                        : 'border-border/70 bg-background/70'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{member.name}</span>
-                      {member.current && (
-                        <span className="rounded bg-[#B83B2A]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#B83B2A] dark:text-[#F08A7B]">
-                          当前主角
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">{member.role}</p>
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </div>
@@ -449,6 +425,79 @@ export function QuyouliProfile({
           </div>
         )}
       </section>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2" role="group" aria-labelledby="city-ip-matrix-label">
+        <h2 id="city-ip-matrix-label" className="text-xs font-medium tracking-wide text-muted-foreground">
+          衢州城市 IP 互补矩阵
+        </h2>
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+          {detail.ip_matrix.map(member => {
+            const companionName = isCityIpCompanion(member.name) ? member.name : null;
+            const selectable = member.current || companionName !== null;
+            const selected = member.current ? selectedCompanion === null : companionName !== null && companionName === selectedCompanion;
+            const summary = (
+              <>
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1 text-xs font-semibold sm:text-sm">
+                    {selected && <Check aria-hidden="true" className="size-3 shrink-0" />}
+                    {member.name}
+                  </span>
+                  {member.current && <Badge className="hidden sm:inline-flex" variant="outline">决赛主角</Badge>}
+                </span>
+                <span className="mt-1 hidden text-xs leading-5 text-muted-foreground sm:block">{member.role}</span>
+              </>
+            );
+            const card = `rounded-xl border px-1.5 py-3 text-left transition-colors sm:px-3 ${selected
+              ? 'border-primary/60 bg-primary/10'
+              : 'border-border bg-background'}`;
+            return selectable ? (
+              <button
+                key={member.name}
+                type="button"
+                aria-pressed={selected}
+                aria-controls="city-ip-dossier"
+                onClick={() => setSelectedCompanion(member.current ? null : companionName)}
+                className={`${card} cursor-pointer hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+              >
+                {summary}
+              </button>
+            ) : <div key={member.name} className={card}>{summary}</div>;
+          })}
+        </div>
+      </div>
+
+      {companion && selectedCompanion ? (
+        <section id="city-ip-dossier" aria-labelledby="city-ip-name" className="grid gap-5 rounded-2xl border bg-muted/25 p-5 sm:grid-cols-[minmax(0,220px)_1fr] sm:p-6">
+          <figure className="mx-auto w-full max-w-[220px]">
+            <img className="aspect-[3/4] w-full rounded-xl border object-cover" src={companion.portrait} alt={companion.alt} width={360} height={480} />
+            <figcaption className="mt-2 text-center text-xs text-muted-foreground">工坊概念立绘，非官方素材</figcaption>
+          </figure>
+          <div className="min-w-0 self-center">
+            <Badge variant="outline">城市 IP 伙伴</Badge>
+            <h2 id="city-ip-name" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{selectedCompanion}</h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">{companion.positioning}</p>
+            <dl className="mt-4 max-w-xl divide-y border-y text-sm leading-6">
+              {[
+                ['角色性格', companion.traits],
+                ['形象识别', companion.visual],
+                ['适用场景', companion.scenes],
+              ].map(([label, value]) => (
+                <div key={label} className="grid grid-cols-[auto_1fr] gap-3 py-2">
+                  <dt className="font-medium">{label}</dt>
+                  <dd className="text-muted-foreground">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <blockquote className="mt-4 text-sm leading-6">「{companion.greeting}」</blockquote>
+          </div>
+        </section>
+      ) : (
+        primaryDossier
+      )}
     </div>
   );
 }

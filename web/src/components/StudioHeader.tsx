@@ -16,7 +16,7 @@ const pages = {
 // Keep existing hash links, but group their titles and navigation by task.
 const subpages = { chat: 'create', review: 'history', board: 'history', showcase: 'history' } as const;
 const assetTabs = {
-  library: '小礼档案',
+  library: '角色档案',
   voices: '声音试听',
   actions: '动作库',
   scenes: '衢州实景',
