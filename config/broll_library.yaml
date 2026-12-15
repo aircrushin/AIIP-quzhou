@@ -18,6 +18,23 @@ items:
       - "南孔"
       - "家庙"
 
+  - id: "confucius_siluge"
+    title: "思鲁阁 · 南孔礼韵"
+    category: "古城文脉"
+    region: "柯城"
+    badge: "南孔儒风建筑遗存"
+    subtitle: "飞檐青瓦寄托思鲁怀圣情怀，与作揖礼相映生辉"
+    tip: "游览孔氏南宗家庙时可沿中轴慢行至思鲁阁，细赏清幽古建与碑刻。"
+    accent: "#BFA065"
+    media: "assets/broll/confucius_siluge.jpg"
+    motion: "pan_left"
+    keywords:
+      - "思鲁阁"
+      - "大成殿"
+      - "南孔儒风"
+      - "作揖礼"
+      - "礼贤"
+
   - id: "shuitingmen_gate"
     title: "水亭门历史文化街区"
     category: "古城文脉"
