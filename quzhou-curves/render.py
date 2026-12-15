@@ -69,7 +69,7 @@ def render(path, audio, poster, edit=EDIT):
            '-threads:v','5','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
            '-color_range','tv','-c:a','aac','-b:a','256k','-movflags','+faststart',
            '-t',str(edit['frames']/FPS),
-           '-metadata','title=衢州的弧线 / The Curves of Quzhou',
+           '-metadata','title=衢州',
            '-metadata',('comment=Uses reference film audio for local comparison only; see CREDITS.'
                         if edit is not EDIT else
                         'comment=Photo attributions and licensing: see accompanying CREDITS.'),path]
