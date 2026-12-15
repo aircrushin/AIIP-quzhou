@@ -18,17 +18,23 @@ from quzhou_ip.config_loader import (  # noqa: E402
     load_persona,
     load_platforms,
     load_runtime,
+    load_yaml,
 )
 
 QUZHOU_COUNTIES: tuple[str, ...] = ("柯城", "衢江", "龙游", "江山", "常山", "开化")
 VALID_BROLL_MOTIONS: frozenset[str] = frozenset({"zoom_in", "zoom_out", "pan_left", "pan_right"})
 CORE_ACTION_IDS: tuple[str, ...] = ("action_zuoyi", "action_explain", "action_recommend", "action_idle")
+REQUIRED_AUDIO_FILES: tuple[str, ...] = (
+    "guofeng_elegant.wav",
+    "guofeng_upbeat.wav",
+    "sfx_broll_chime.wav",
+)
 REQUIRED_PLATFORMS: tuple[str, ...] = ("douyin", "xiaohongshu", "shipinhao", "bilibili", "wechat_mp", "weibo")
 BROLL_MEDIA_EXTENSIONS: frozenset[str] = frozenset({"jpg", "jpeg", "png", "webp", "mp4", "mov"})
 IMAGE_EXTENSIONS: frozenset[str] = frozenset({"jpg", "jpeg", "png", "webp"})
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
-_RESOLUTION_STR_RE = re.compile(r"^(\d+)x(\d+)$")
+_RESOLUTION_RE = re.compile(r"^(\d+)x(\d+)$")
 _ASPECT_RATIO_RE = re.compile(r"^\d+:\d+$")
 _CREDIT_LINE_RE = re.compile(r"^\s*-\s*`([^`]+)`\s*:\s*(.+)$")
 _LICENSE_RE = re.compile(
@@ -40,6 +46,7 @@ _SPICY_FOOD_TRIGGERS: tuple[str, ...] = ("鸭头", "三头一掌", "鲜辣", "�
 _SPICY_MITIGATION_TOKENS: tuple[str, ...] = ("微辣", "双柚汁", "水晶糕", "解辣")
 _HARDCODED_PRICE_RE = re.compile(r"(?:¥\s*\d+|门票\s*\d+\s*元|\d+\s*元门票)")
 _ASSET_PATH_RE = re.compile(r"assets/broll/([A-Za-z0-9_.-]+)")
+_MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
 
 @dataclass(frozen=True)
@@ -181,19 +188,21 @@ def _audit_persona_and_avatar(root: Path, report: AuditReport) -> None:
         return
 
     persona = load_persona(root=root)
-    ip_cfg = persona.get("ip", {}) if isinstance(persona, dict) else {}
-    for key in ("id", "name", "nickname", "city_slogan"):
-        if not str(ip_cfg.get(key, "")).strip():
-            report.add_error("persona", f"ip.{key}", "missing required persona field")
+    for key in ("ip_id", "brand_slogan", "name", "english_name", "role"):
+        if not str(persona.get(key, "")).strip():
+            report.add_error("persona", key, "missing required persona field")
 
-    traits_text = " ".join(str(t) for t in ip_cfg.get("traits", []))
-    missing_counties = [c for c in QUZHOU_COUNTIES if c not in traits_text]
-    if missing_counties:
-        report.add_warning(
-            "persona",
-            "ip.traits",
-            f"persona traits omit counties: {', '.join(missing_counties)}",
-        )
+    palette = persona.get("appearance", {}).get("palette", {})
+    for color_key in ("primary_hex", "accent_hex", "gold_hex", "paper_hex"):
+        value = str(palette.get(color_key, "")).strip()
+        if not _HEX_COLOR_RE.match(value):
+            report.add_error("persona", f"appearance.palette.{color_key}", f"invalid hex color: {value!r}")
+
+    catchphrases = persona.get("personality", {}).get("catchphrases", {})
+    for section in ("opening", "closing"):
+        phrases = catchphrases.get(section, [])
+        if not isinstance(phrases, list) or not phrases:
+            report.add_error("persona", f"personality.catchphrases.{section}", "must contain at least one phrase")
 
     guardrails = persona.get("compliance_guardrails", [])
     if not isinstance(guardrails, list) or len(guardrails) < 2:
@@ -205,43 +214,62 @@ def _audit_persona_and_avatar(root: Path, report: AuditReport) -> None:
         return
 
     runtime = load_runtime(root=root)
-    avatar_cfg = runtime.get("avatar", {}) if isinstance(runtime, dict) else {}
-    render_cfg = runtime.get("render", {}) if isinstance(runtime, dict) else {}
-
-    source_image_rel = avatar_cfg.get("source_image", "assets/avatar/quyouli_real.png")
-    source_image = root / source_image_rel
-    ok, err = _verify_image_file(source_image, min_width=256, min_height=256)
-    if not ok:
-        report.add_error("avatar", str(source_image_rel), err)
-
-    base_video_rel = avatar_cfg.get("base_video", "")
-    if base_video_rel:
-        ok, err = _check_non_empty_file(root / base_video_rel)
-        if not ok:
-            report.add_error("avatar", str(base_video_rel), err)
-    else:
-        report.add_error("avatar", "avatar.base_video", "missing base_video path in runtime.yaml")
-
-    audio_checked = 0
-    for audio_key in ("bgm_file", "broll_sfx_file"):
-        rel = render_cfg.get(audio_key, "")
+    avatar_cfg = runtime.get("avatar", {}) if isinstance(runtime.get("avatar"), dict) else {}
+    portraits = avatar_cfg.get("portraits", {}) if isinstance(avatar_cfg.get("portraits"), dict) else {}
+    verified_avatar_images: set[str] = set()
+    for label, raw_rel in (
+        ("avatar.base_image", avatar_cfg.get("base_image", "")),
+        ("avatar.portraits.realistic", portraits.get("realistic", "")),
+        ("avatar.portraits.virtual_3d", portraits.get("virtual_3d", "")),
+    ):
+        rel = str(raw_rel).strip()
         if not rel:
-            report.add_error("audio", f"render.{audio_key}", "missing audio asset path in runtime.yaml")
+            report.add_error("avatar", label, "missing avatar image path in runtime.yaml")
             continue
-        ok, err = _check_non_empty_file(root / rel)
+        ok, reason = _verify_image_file(root / rel, min_width=256, min_height=256)
         if not ok:
-            report.add_error("audio", str(rel), err)
+            report.add_error("avatar", rel, reason)
         else:
-            audio_checked += 1
+            verified_avatar_images.add(rel)
+    report.stats["avatar_images"] = len(verified_avatar_images)
 
-    audio_dir = root / "assets/audio"
-    if audio_dir.is_dir():
-        for audio_file in sorted(audio_dir.iterdir()):
-            if audio_file.is_file() and not audio_file.name.startswith("."):
-                ok, err = _check_non_empty_file(audio_file)
-                if not ok:
-                    report.add_error("audio", f"assets/audio/{audio_file.name}", err)
-    report.stats["configured_audio_assets"] = audio_checked
+    base_video_rel = str(avatar_cfg.get("base_video", "")).strip()
+    if not base_video_rel:
+        report.add_error("avatar", "avatar.base_video", "missing base_video path in runtime.yaml")
+    else:
+        ok, reason = _check_non_empty_file(root / base_video_rel)
+        if not ok:
+            report.add_error("avatar", base_video_rel, reason)
+
+    base_videos = avatar_cfg.get("base_videos", {}) if isinstance(avatar_cfg.get("base_videos"), dict) else {}
+    for style_key, raw_video in base_videos.items():
+        rel = str(raw_video or "").strip()
+        if not rel:
+            continue
+        ok, reason = _check_non_empty_file(root / rel)
+        if not ok:
+            report.add_error("avatar", rel, f"avatar.base_videos.{style_key}: {reason}")
+
+    audio_dir_rel = str(
+        runtime.get("video", {}).get("cinematic_edit", {}).get("audio_design", {}).get("audio_dir", "assets/audio")
+    ).strip() or "assets/audio"
+    audio_dir = root / audio_dir_rel
+    if not audio_dir.is_dir():
+        report.add_error("audio", audio_dir_rel, "audio directory does not exist")
+    else:
+        for req_name in REQUIRED_AUDIO_FILES:
+            req_path = audio_dir / req_name
+            ok, reason = _check_non_empty_file(req_path)
+            if not ok:
+                report.add_error("audio", f"{audio_dir_rel}/{req_name}", reason)
+        wav_files = sorted(p for p in audio_dir.iterdir() if p.is_file() and p.suffix.lower() in {".wav", ".mp3"})
+        report.stats["audio_files"] = len(wav_files)
+        for wav_path in wav_files:
+            if wav_path.name in REQUIRED_AUDIO_FILES:
+                continue
+            ok, reason = _check_non_empty_file(wav_path)
+            if not ok:
+                report.add_error("audio", str(wav_path.relative_to(root)), reason)
 
 
 def _audit_action_library(root: Path, report: AuditReport) -> None:
@@ -249,6 +277,13 @@ def _audit_action_library(root: Path, report: AuditReport) -> None:
     if not action_path.exists():
         report.add_error("actions", "config/action_library.yaml", "missing action library configuration")
         return
+
+    raw_action_cfg = load_yaml(action_path, root=root)
+    anchor_frame = str(raw_action_cfg.get("anchor_frame", "")).strip()
+    if anchor_frame:
+        ok, err = _verify_image_file(root / anchor_frame, min_width=256, min_height=256)
+        if not ok:
+            report.add_error("actions", anchor_frame, f"invalid anchor_frame: {err}")
 
     actions = load_action_library(root=root)
     report.stats["action_items"] = len(actions)
@@ -261,7 +296,8 @@ def _audit_action_library(root: Path, report: AuditReport) -> None:
         action_id = str(item.get("id", "")).strip()
         label = str(item.get("label", "")).strip()
         role = str(item.get("role", "")).strip()
-        video_rel = str(item.get("video", "")).strip()
+        video_rel = str(item.get("path", item.get("video", ""))).strip()
+        duration_sec = item.get("duration_sec")
         keywords = item.get("keywords", [])
 
         subject = action_id or f"action[{idx}]"
@@ -276,11 +312,14 @@ def _audit_action_library(root: Path, report: AuditReport) -> None:
             report.add_error("actions", subject, "missing action label")
         if not role:
             report.add_error("actions", subject, "missing action role")
-        if not isinstance(keywords, list) or not any(str(k).strip() for k in keywords):
-            report.add_error("actions", subject, "action must define non-empty keywords")
+        if not isinstance(duration_sec, (int, float)) or duration_sec <= 0:
+            report.add_error("actions", subject, f"invalid duration_sec: {duration_sec!r}")
+        if role != "idle" and action_id != "action_idle":
+            if not isinstance(keywords, list) or not any(str(k).strip() for k in keywords):
+                report.add_error("actions", subject, "non-idle action must define non-empty keywords")
 
         if not video_rel:
-            report.add_error("actions", subject, "missing video path")
+            report.add_error("actions", subject, "missing action video path")
         else:
             ok, err = _check_non_empty_file(root / video_rel)
             if not ok:
@@ -293,6 +332,27 @@ def _audit_action_library(root: Path, report: AuditReport) -> None:
             "config/action_library.yaml",
             f"missing core action ids: {', '.join(missing_core)}",
         )
+
+    actions_dir = root / "assets/avatar/actions"
+    if actions_dir.is_dir():
+        referenced_clips = {
+            Path(str(item.get("path", item.get("video", item.get("clip", "")))).strip()).name
+            for item in actions
+            if str(item.get("path", item.get("video", item.get("clip", "")))).strip()
+        }
+        disk_action_clips = sorted(
+            p.name
+            for p in actions_dir.iterdir()
+            if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in {".mp4", ".mov"}
+        )
+        orphan_actions = [name for name in disk_action_clips if name not in referenced_clips]
+        report.stats["unreferenced_action_clips"] = orphan_actions
+        for fname in orphan_actions:
+            report.add_warning(
+                "actions",
+                f"assets/avatar/actions/{fname}",
+                "orphan action clip in assets/avatar/actions not referenced by config/action_library.yaml",
+            )
 
     runtime_path = root / "config/runtime.yaml"
     if runtime_path.exists():
@@ -481,20 +541,40 @@ def _audit_platforms(root: Path, report: AuditReport) -> None:
     for key in REQUIRED_PLATFORMS:
         if key not in platforms:
             report.add_error("platforms", key, "missing required platform profile")
+
+    for key, cfg in platforms.items():
+        if not isinstance(cfg, dict):
+            report.add_error("platforms", key, "platform profile must be a mapping")
             continue
-        cfg = platforms[key]
-        res = cfg.get("resolution")
-        if not (isinstance(res, list) and len(res) == 2 and all(isinstance(v, int) and v > 0 for v in res)):
+        if not str(cfg.get("label", "")).strip():
+            report.add_error("platforms", f"{key}.label", "missing platform label")
+        aspect = str(cfg.get("aspect_ratio", "")).strip()
+        if not _ASPECT_RATIO_RE.match(aspect):
+            report.add_error("platforms", f"{key}.aspect_ratio", f"invalid aspect_ratio: {aspect!r}")
+
+        res = str(cfg.get("resolution", "")).strip()
+        res_match = _RESOLUTION_RE.match(res)
+        if not res_match or int(res_match.group(1)) <= 0 or int(res_match.group(2)) <= 0:
             report.add_error("platforms", f"{key}.resolution", f"invalid resolution: {res!r}")
-        for range_key in ("duration_range_sec", "target_chars"):
-            rng = cfg.get(range_key)
-            if not (
-                isinstance(rng, list)
-                and len(rng) == 2
-                and all(isinstance(v, (int, float)) for v in rng)
-                and 0 < rng[0] < rng[1]
-            ):
-                report.add_error("platforms", f"{key}.{range_key}", f"invalid range: {rng!r}")
+
+        dur = cfg.get("duration_sec")
+        is_valid_dur = (
+            isinstance(dur, list)
+            and len(dur) == 2
+            and all(isinstance(v, (int, float)) for v in dur)
+            and (
+                (key == "wechat_mp" and dur[0] >= 0 and dur[1] >= dur[0])
+                or (key != "wechat_mp" and 0 < dur[0] < dur[1])
+            )
+        )
+        if not is_valid_dur:
+            report.add_error("platforms", f"{key}.duration_sec", f"invalid duration_sec: {dur!r}")
+
+        for int_key in ("title_max_len", "hashtag_count"):
+            val = cfg.get(int_key)
+            if not isinstance(val, int) or val <= 0:
+                report.add_error("platforms", f"{key}.{int_key}", f"must be a positive integer, got {val!r}")
+
         if not str(cfg.get("cta", "")).strip():
             report.add_error("platforms", f"{key}.cta", "missing platform CTA")
 
@@ -506,35 +586,36 @@ def _audit_knowledge(root: Path, report: AuditReport) -> None:
         return
 
     data = load_knowledge(root=root)
-    profile = data.get("city_profile", {}) if isinstance(data, dict) else {}
-    if profile.get("name") != "衢州":
-        report.add_error("knowledge", "city_profile.name", f"expected '衢州', got {profile.get('name')!r}")
-    if profile.get("province") != "浙江省":
-        report.add_error("knowledge", "city_profile.province", f"expected '浙江省', got {profile.get('province')!r}")
-    slogan = str(profile.get("slogan", ""))
-    if "南孔圣地" not in slogan or "衢州有礼" not in slogan:
-        report.add_error("knowledge", "city_profile.slogan", "slogan must include 南孔圣地 and 衢州有礼")
+    if not isinstance(data, dict):
+        report.add_error("knowledge", "knowledge/quzhou_knowledge.yaml", "knowledge base must be a mapping")
+        return
 
-    free_policy = profile.get("free_tour_policy", {}) if isinstance(profile, dict) else {}
-    policy_summary = str(free_policy.get("summary", ""))
-    if not ("官方" in policy_summary and "公告" in policy_summary):
-        report.add_error(
-            "compliance",
-            "city_profile.free_tour_policy",
-            "free_tour_policy summary must include official announcement disclaimer (官方 + 公告)",
-        )
+    city = str(data.get("city", ""))
+    if "衢州" not in city or "浙江" not in city:
+        report.add_error("knowledge", "city", f"expected city containing 浙江 and 衢州, got {city!r}")
 
-    transport = " ".join(str(x) for x in profile.get("transportation", []))
-    if transport and not ("12306" in transport or "官方" in transport):
-        report.add_warning(
-            "compliance",
-            "city_profile.transportation",
-            "transportation claims should advise checking 12306 or official schedules",
-        )
+    brand = str(data.get("brand", ""))
+    if "南孔圣地" not in brand or "衢州有礼" not in brand:
+        report.add_error("knowledge", "brand", "brand must include 南孔圣地 and 衢州有礼")
 
-    topics = data.get("topics", []) if isinstance(data, dict) else []
-    report.stats["knowledge_topics"] = len(topics)
-    if not topics:
+    if not str(data.get("transport_highlight", "")).strip():
+        report.add_error("knowledge", "transport_highlight", "missing transport_highlight")
+
+    policy = data.get("policy_highlight", {})
+    if not isinstance(policy, dict) or not str(policy.get("name", "")).strip():
+        report.add_error("compliance", "policy_highlight", "missing policy_highlight section")
+    else:
+        disclaimer = str(policy.get("disclaimer", ""))
+        if not ("官方" in disclaimer and "公告" in disclaimer):
+            report.add_error(
+                "compliance",
+                "policy_highlight.disclaimer",
+                "policy_highlight.disclaimer must include official announcement disclaimer (官方 + 公告)",
+            )
+
+    topics = data.get("topics", [])
+    report.stats["knowledge_topics"] = len(topics) if isinstance(topics, list) else 0
+    if not isinstance(topics, list) or not topics:
         report.add_error("knowledge", "topics", "knowledge base defines no topics")
         return
 
@@ -557,6 +638,11 @@ def _audit_knowledge(root: Path, report: AuditReport) -> None:
             val = topic.get(list_req)
             if not isinstance(val, list) or len(val) == 0:
                 report.add_error("knowledge", subject, f"topic '{list_req}' must be a non-empty list")
+
+        for spot in topic.get("key_spots", []) or []:
+            if not isinstance(spot, dict) or not str(spot.get("name", "")).strip() or not str(spot.get("highlight", "")).strip():
+                report.add_error("knowledge", subject, "each key_spots entry must define name and highlight")
+                break
 
         tips_text = " ".join(str(t) for t in topic.get("practical_tips", []))
         food_text = " ".join(str(f) for f in topic.get("food_pairings", []))
@@ -606,22 +692,26 @@ def _audit_finals_script(root: Path, report: AuditReport) -> None:
         return
 
     text = script_path.read_text(encoding="utf-8")
-    shot_numbers = re.findall(r"^\|\s*(0[1-9]|10)\s*\|", text, flags=re.MULTILINE)
+    shot_numbers = re.findall(r"^\|\s*(\d{2})\s*\|", text, flags=re.MULTILINE)
     report.stats["finals_script_shots"] = len(shot_numbers)
-    if len(shot_numbers) != 10:
+    expected_shots = [f"{i:02d}" for i in range(1, 18)]
+    if shot_numbers != expected_shots:
         report.add_error(
             "finals_script",
             "docs/finals/quyouli_60s.md",
-            f"expected 10 shots (01..10), found {len(shot_numbers)}",
+            f"expected sequential shots 01..17, found {shot_numbers}",
         )
     if "60.00" not in text:
         report.add_error("finals_script", "docs/finals/quyouli_60s.md", "missing 60.00s duration marker")
 
     for anchor, label in (
-        ("1129", "Southern Confucius migration year 1129"),
-        ("徐霞客", "Xu Xiake Jianglang Mountain reference"),
-        ("微辣", "mild-spice guidance"),
-        ("官方最新公告", "official announcement compliance note"),
+        ("水亭门", "Shuitingmen landmark"),
+        ("烂柯山", "Lanke Mountain Go legend"),
+        ("衢有礼", "IP name QuYouli"),
+        ("南孔圣地", "city brand slogan"),
+        ("不辣", "spice-preference awareness"),
+        ("AI 标识", "AIGC disclosure compliance note"),
+        ("影像授权和署名", "media license and attribution note"),
     ):
         if anchor not in text:
             report.add_error(
@@ -629,6 +719,31 @@ def _audit_finals_script(root: Path, report: AuditReport) -> None:
                 "docs/finals/quyouli_60s.md",
                 f"missing factual/compliance anchor: {label} ({anchor})",
             )
+
+    # Verify every relative Markdown asset link resolves to a non-empty file.
+    # Links under gitignored output/ are verified when present but allowed to be absent on a clean checkout.
+    output_dir = (root / "output").resolve()
+    links_checked = 0
+    generated_outputs_present = 0
+    for raw_target in _MD_LINK_RE.findall(text):
+        target = raw_target.strip()
+        if not target or target.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        resolved = (script_path.parent / target).resolve()
+        is_generated_output = resolved == output_dir or output_dir in resolved.parents
+        if is_generated_output:
+            if resolved.exists():
+                generated_outputs_present += 1
+                ok, err = _check_non_empty_file(resolved)
+                if not ok:
+                    report.add_error("finals_script", target, f"broken generated output: {err}")
+            continue
+        links_checked += 1
+        ok, err = _check_non_empty_file(resolved)
+        if not ok:
+            report.add_error("finals_script", target, f"broken linked asset: {err}")
+    report.stats["finals_script_links_checked"] = links_checked
+    report.stats["finals_script_generated_outputs_present"] = generated_outputs_present
 
 
 def audit_project_assets(root: Path = PROJECT_ROOT) -> AuditReport:
