@@ -377,6 +377,7 @@ export default function App() {
                 activeJob={activeJob}
                 campaign={activeCampaign}
                 activePlatform={activePlatform}
+                campaigns={overview.campaigns}
                 savedProviders={savedProviders}
                 onRender={handleChatRender}
               />

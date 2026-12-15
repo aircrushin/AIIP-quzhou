@@ -73,7 +73,8 @@ import {
   type Planner,
 } from '@/lib/chat';
 import { activeShotAtTime, buildTimelineClips, STARTER_DIRECTIONS } from '@/lib/timeline';
-import type { CampaignDetail, Library, StudioJob } from '@/types/studio';
+import type { CampaignDetail, CampaignSummary, Library, StudioJob } from '@/types/studio';
+import { WorksVideoImport } from '@/components/WorksVideoImport';
 
 const cliLabels = { ready: '已登录', missing: '未找到', login: '待登录', unknown: '状态未知' };
 const ACTIVE_RECORD_KEY = 'quzhou-chat-active-record-v1';
@@ -143,6 +144,7 @@ interface Props {
   busy: boolean;
   activeJob?: StudioJob | null;
   campaign: CampaignDetail | null;
+  campaigns?: CampaignSummary[];
   activePlatform: string;
   savedProviders: ProviderStatus | null;
   onRender: (payload: ChatRender) => void;
@@ -185,6 +187,7 @@ export function ChatStudio({
   busy,
   activeJob,
   campaign,
+  campaigns = [],
   activePlatform,
   savedProviders,
   onRender,
@@ -855,6 +858,8 @@ export function ChatStudio({
           >
             <Redo2 className="size-[15px]" strokeWidth={1.75} />
           </button>
+
+          <WorksVideoImport campaigns={campaigns} token={token} />
 
           {/* History & Session Popover */}
           <div className="relative">
