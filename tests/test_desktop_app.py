@@ -130,6 +130,8 @@ def test_macos_swift_sources_enforce_demo_reliability_invariants():
     assert "stoppingIntentionally" in supervisor_src
     assert "\"status\"" in supervisor_src
     assert "SO_REUSEADDR" not in supervisor_src
+    assert "CFNetworkCopySystemProxySettings" in supervisor_src
+    assert "applySystemProxyEnvironment" in supervisor_src
 
     delegate_src = (sources_dir / "AppDelegate.swift").read_text(encoding="utf-8")
     assert "bootGeneration" in delegate_src
@@ -144,6 +146,7 @@ def test_build_macos_app_script_invariants():
     assert script.is_file()
     text = script.read_text(encoding="utf-8")
     assert "STAGED_BUNDLE" in text
+    assert "NSMicrophoneUsageDescription" in text
     assert "NSAllowsLocalNetworking" in text
     assert "NSSupportsAutomaticGraphicsSwitching" in text
     assert "QuYouliProjectRoot" in text

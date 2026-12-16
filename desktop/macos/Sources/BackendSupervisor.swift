@@ -1,3 +1,4 @@
+import CFNetwork
 import Darwin
 import Foundation
 
@@ -154,6 +155,52 @@ final class BackendSupervisor {
         return UInt16(bigEndian: boundAddr.sin_port)
     }
 
+    /// Propagate macOS system HTTP(S) proxy settings before adding loopback NO_PROXY.
+    /// Setting NO_PROXY alone without HTTP_PROXY/HTTPS_PROXY causes Python's
+    /// urllib.request.getproxies() to short-circuit and ignore macOS system proxies.
+    static func applySystemProxyEnvironment(to env: inout [String: String]) {
+        if let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] {
+            let hasHttpEnv = !(env["HTTP_PROXY"] ?? env["http_proxy"] ?? "").isEmpty
+            if !hasHttpEnv,
+               let enabled = settings[kCFNetworkProxiesHTTPEnable as String] as? NSNumber,
+               enabled.intValue != 0,
+               let host = (settings[kCFNetworkProxiesHTTPProxy as String] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !host.isEmpty,
+               let port = settings[kCFNetworkProxiesHTTPPort as String] as? NSNumber,
+               port.intValue > 0
+            {
+                let formattedHost = host.contains(":") ? "[\(host)]" : host
+                let url = "http://\(formattedHost):\(port.intValue)"
+                env["HTTP_PROXY"] = url
+                env["http_proxy"] = url
+            }
+
+            let hasHttpsEnv = !(env["HTTPS_PROXY"] ?? env["https_proxy"] ?? "").isEmpty
+            if !hasHttpsEnv,
+               let enabled = settings[kCFNetworkProxiesHTTPSEnable as String] as? NSNumber,
+               enabled.intValue != 0,
+               let host = (settings[kCFNetworkProxiesHTTPSProxy as String] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !host.isEmpty,
+               let port = settings[kCFNetworkProxiesHTTPSPort as String] as? NSNumber,
+               port.intValue > 0
+            {
+                let formattedHost = host.contains(":") ? "[\(host)]" : host
+                let url = "http://\(formattedHost):\(port.intValue)"
+                env["HTTPS_PROXY"] = url
+                env["https_proxy"] = url
+            }
+        }
+
+        let hasAnyProxy = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+            .contains { !(env[$0] ?? "").isEmpty }
+        let existingNoProxy = env["NO_PROXY"] ?? env["no_proxy"] ?? ""
+        if hasAnyProxy || !existingNoProxy.isEmpty {
+            let loopbackNoProxy = "127.0.0.1,localhost"
+            env["NO_PROXY"] = existingNoProxy.isEmpty ? loopbackNoProxy : "\(existingNoProxy),\(loopbackNoProxy)"
+            env["no_proxy"] = env["NO_PROXY"]
+        }
+    }
+
     func start(projectRoot: URL, preferredPort: UInt16? = 8765) async throws -> URL {
         stop()
 
@@ -183,11 +230,7 @@ final class BackendSupervisor {
         env["PATH"] = WorkspaceResolver.buildDesktopPath(existingPath: env["PATH"])
         env["PYTHONUNBUFFERED"] = "1"
         env["QUZHOU_DESKTOP_APP"] = "1"
-        // Ensure localhost traffic never accidentally routes through a system HTTP proxy.
-        let existingNoProxy = env["NO_PROXY"] ?? env["no_proxy"] ?? ""
-        let loopbackNoProxy = "127.0.0.1,localhost"
-        env["NO_PROXY"] = existingNoProxy.isEmpty ? loopbackNoProxy : "\(existingNoProxy),\(loopbackNoProxy)"
-        env["no_proxy"] = env["NO_PROXY"]
+        Self.applySystemProxyEnvironment(to: &env)
         proc.environment = env
 
         let pipe = Pipe()
