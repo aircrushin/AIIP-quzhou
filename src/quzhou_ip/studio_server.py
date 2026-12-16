@@ -30,6 +30,7 @@ from quzhou_ip.config_loader import (
     load_runtime,
     macos_avatar_provider,
 )
+from quzhou_ip.engines import anam_live
 from quzhou_ip.engines.action_choreographer import resolve_action_clips
 from quzhou_ip.engines.xhs_carousel import load_carousel_slides
 from quzhou_ip.live_slicer import (
@@ -544,7 +545,8 @@ def create_studio_server(
             if path != '/local/chat/provider-settings' and path not in ('/local/chat/status', '/local/chat/models', '/local/chat/preview', '/local/chat/plan',
                             '/local/chat/campaign', '/local/chat/stream', '/local/chat/render',
                             '/local/chat/history/list', '/local/chat/history/get',
-                            '/local/chat/history/update', '/local/chat/history/delete'):
+                            '/local/chat/history/update', '/local/chat/history/delete',
+                            '/local/chat/anam-config', '/local/chat/anam-avatar', '/local/chat/anam-session'):
                 self._send_json({'error': '没有此操作。'}, 404)
                 return
             try:
@@ -564,6 +566,44 @@ def create_studio_server(
                         self._send_json(config.status())
                     except ValidationError:
                         self._send_json({'error': '请检查服务区和 API Key 格式。'}, 400)
+                    return
+                if path == '/local/chat/anam-config':
+                    key = provider_settings.get_anam_key()
+                    config = {
+                        'configured': key is not None,
+                        'default_system_prompt': anam_live.build_quyouli_system_prompt(root),
+                        'portraits': anam_live.available_portraits(root),
+                        'avatars': [],
+                        'voices': [],
+                        'llms': [],
+                        'defaults': {'avatar_id': '', 'voice_id': '', 'llm_id': ''},
+                    }
+                    if key:
+                        config.update(anam_live.fetch_catalog(key))
+                    self._send_json(config)
+                    return
+                if path == '/local/chat/anam-avatar':
+                    style = str(payload.get('style') or 'realistic') if isinstance(payload, dict) else 'realistic'
+                    self._send_json(
+                        anam_live.create_oneshot_avatar(provider_settings.require_anam_key(), root, style),
+                        201,
+                    )
+                    return
+                if path == '/local/chat/anam-session':
+                    if not isinstance(payload, dict):
+                        raise ServiceError('请检查实时会话参数。')
+                    try:
+                        max_seconds = int(payload.get('max_session_length_seconds') or 180)
+                    except (TypeError, ValueError):
+                        max_seconds = 180
+                    self._send_json(anam_live.create_session_token(
+                        provider_settings.require_anam_key(),
+                        avatar_id=str(payload.get('avatar_id') or ''),
+                        voice_id=str(payload.get('voice_id') or ''),
+                        llm_id=str(payload.get('llm_id') or ''),
+                        system_prompt=str(payload.get('system_prompt') or anam_live.build_quyouli_system_prompt(root)),
+                        max_session_length_seconds=max_seconds,
+                    ))
                     return
                 if path == '/local/chat/models':
                     self._send_json(local_harness.all_models())

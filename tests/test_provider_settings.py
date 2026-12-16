@@ -13,19 +13,25 @@ from quzhou_ip.studio_server import StudioJobManager, create_studio_server
 def test_persist_replace_and_clear_provider_settings(tmp_path):
     path = tmp_path / 'private' / 'settings.json'
     store = ProviderSettingsStore(path)
-    assert store.load().status() == {'region': 'cn', 'minimax': False, 'sync': False}
+    assert store.load().status() == {'region': 'cn', 'minimax': False, 'sync': False, 'anam': False}
     store.save({'region': 'global', 'minimax_key': 'fixture-mm', 'sync_key': 'fixture-sync'})
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
     reopened = ProviderSettingsStore(path)
-    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': True}
+    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': True, 'anam': False}
     assert 'fixture-' not in repr(reopened.load()) + reopened.load().model_dump_json()
     with pytest.raises(ServiceError, match='更换'):
         store.save({'region': 'cn'})
     store.save({'sync_key': None})
-    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': False}
+    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': False, 'anam': False}
     store.save({'region': 'cn', 'minimax_key': None})
     assert not reopened.load().minimax_key
+    store.save({'anam_key': 'fixture-anam'})
+    assert reopened.load().anam_key.get_secret_value() == 'fixture-anam'
+    assert reopened.load().status()['anam'] is True
+    assert 'fixture-anam' not in reopened.load().model_dump_json()
+    store.save({'anam_key': None})
+    assert reopened.load().anam_key is None
 
 
 def test_saved_minimax_only_supplies_requested_service(tmp_path):
@@ -67,7 +73,7 @@ def test_local_settings_to_export_without_reentering_keys(tmp_path, monkeypatch)
             assert client.post(settings, json={}, headers={'X-Studio-Token': ''}).status_code == 401
             assert client.post(render, json=film).status_code == 400
             saved = client.post(settings, json={'region': 'global', 'minimax_key': 'fixture-mm', 'sync_key': 'fixture-sync'})
-            assert saved.json() == {'region': 'global', 'minimax': True, 'sync': True}
+            assert saved.json() == {'region': 'global', 'minimax': True, 'sync': True, 'anam': False}
             assert saved.headers['Cache-Control'] == 'no-store'
             assert 'Access-Control-Allow-Origin' not in saved.headers
             assert client.post(settings, json={}).json() == saved.json()
@@ -85,6 +91,14 @@ def test_local_settings_to_export_without_reentering_keys(tmp_path, monkeypatch)
             assert calls[1].cloud.sync_key is None
             assert client.post(settings, json={'minimax_key': None}).json()['minimax'] is False
             assert client.post(render, json=film).status_code == 400
+            anam = client.post('/local/chat/anam-config', json={})
+            assert anam.status_code == 200
+            assert anam.json()['configured'] is False
+            assert '衢有礼' in anam.json()['default_system_prompt']
+            assert client.post('/local/chat/anam-session', json={
+                'avatar_id': 'avatar', 'voice_id': 'voice', 'llm_id': 'llm', 'system_prompt': '你好',
+            }).status_code == 400
+            assert client.post(settings, json={'anam_key': 'fixture-anam'}).json()['anam'] is True
     finally:
         server.shutdown()
         server.server_close()
