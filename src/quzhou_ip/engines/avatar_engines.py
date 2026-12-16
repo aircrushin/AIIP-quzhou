@@ -467,7 +467,7 @@ def drive_wav2lip(base: Path, voice: VoiceSynthesisResult, raw: Path, avatar_cfg
     cfg = avatar_cfg.get('wav2lip') or {}
     delay = int(cfg.get('delay_frames', 2))
     python = cfg.get('python_exe') or sys._base_executable
-    worker = PROJECT_ROOT / 'quyouli-film' / 'lipsync-test' / 'drive.py'
+    worker = PROJECT_ROOT / 'workers' / 'wav2lip' / 'drive.py'
     raw.parent.mkdir(parents=True, exist_ok=True)
     try:
         subprocess.run([

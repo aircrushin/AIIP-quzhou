@@ -51,7 +51,7 @@ def test_worker_uses_full_voice_and_delay(monkeypatch, tmp_path: Path):
 def test_vision_extra_candidate_is_not_selected_by_order():
     pytest.importorskip('cv2')
     pytest.importorskip('numpy')
-    select = runpy.run_path(str(PROJECT_ROOT/'quyouli-film/lipsync-test/lip_frames.py'))['single_face_track']
+    select = runpy.run_path(str(PROJECT_ROOT/'workers/wav2lip/lip_frames.py'))['single_face_track']
     face = {'outer': [[335, 385], [405, 389]]}
     next_face = {'outer': [[334, 385], [404, 389]]}
     extra = {'outer': [[502, 955], [530, 967]]}
