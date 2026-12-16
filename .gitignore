@@ -22,6 +22,7 @@ web/dist-ssr/
 # Large third-party models / generated artifacts / caches
 third_party/
 output/
+outputs/
 submission_pack/
 tools/
 .playwright-cli/
@@ -40,3 +41,6 @@ harness_history/*/*.tmp
 
 # Generated desktop app bundle
 衢有礼内容工坊.app/
+
+# 参赛交付包（导出成品，约 1.1G，不入库）
+衢有礼_AI文旅数字人IP/
