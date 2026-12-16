@@ -12,6 +12,7 @@ def export_publish_bundles(
     campaign_dir: Path,
     renders: dict[str, AvatarRenderResult],
     covers: dict[str, Path],
+    carousels: dict[str, list[Path]] | None = None,
 ) -> Path:
     """生成统一发布清单 + 兼容 dreammis/social-auto-upload 的单平台发布目录。"""
     publish_dir = campaign_dir / "publish_bundle"
@@ -46,6 +47,7 @@ def export_publish_bundles(
 
         render = renders.get(key)
         cover = covers.get(key)
+        carousel_paths = (carousels or {}).get(key) or []
         sidecar_txt: Path | None = None
         if render and render.video_path:
             sidecar_txt = render.video_path.with_suffix(".txt")
@@ -63,6 +65,7 @@ def export_publish_bundles(
                 "video_path": str(render.video_path) if render else None,
                 "video_sidecar_txt": str(sidecar_txt) if sidecar_txt else None,
                 "cover_path": str(cover) if cover else None,
+                "carousel_slides": [str(p) for p in carousel_paths],
                 "meta_txt_path": str(meta_txt),
                 "copywriting_path": str(copy_md),
                 "publish_channel": script.publish_channel,

@@ -1,0 +1,10 @@
+# Production outputs; source files stay visible to git.
+work/
+package/
+v2/
+*.mp4
+*.zip
+poster.jpg
+contact.jpg
+subtitles_zh.srt
+__pycache__/

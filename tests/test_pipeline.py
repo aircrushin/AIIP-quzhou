@@ -13,13 +13,14 @@ from quzhou_ip.engines.action_choreographer import plan_action_sequence, resolve
 from quzhou_ip.engines.audio_designer import ensure_audio_assets, select_bgm_mood
 from quzhou_ip.engines.avatar_engines import compute_subtitle_style
 from quzhou_ip.engines.director import (
+    SubtitleCue,
     build_director_plan,
     build_zoompan_expressions,
     parse_srt,
     plan_broll_inserts,
     plan_camera_beats,
 )
-from quzhou_ip.engines.visual_renderer import compute_broll_layout
+from quzhou_ip.engines.film_layers import caption_track, location_overlay, location_title, portrait_overlay
 from quzhou_ip.engines.tts_engine import (
     build_proportional_srt,
     build_srt_from_minimax_segments,
@@ -227,12 +228,26 @@ def test_broll_fallback_and_layout_safe_zones():
     beats = plan_camera_beats(cues=[], duration_sec=30.0, broll_inserts=inserts)
     assert len(beats) >= 3
 
-    tall = compute_broll_layout(1080, 1920)
-    assert tall["mode"] == "vertical_tall" and tall["pip"] is not None
-    p34 = compute_broll_layout(1080, 1440)
-    assert p34["mode"] == "portrait_34" and p34["pip"] is not None
-    wide = compute_broll_layout(1920, 1080)
-    assert wide["mode"] == "horizontal_split" and wide["pip"] is None
+
+def test_film_layers_keep_picture_and_caption_area_clear(tmp_path: Path):
+    from PIL import Image
+
+    assert location_title('lanke_mountain', '烂柯山 · 世界围棋圣地') == '烂柯棋韵'
+    assert location_title('other', '江郎山 · 世界自然遗产') == '江郎山'
+    for w, h in [(540, 960), (540, 720), (540, 540), (960, 540)]:
+        size = w, h
+        title = portrait_overlay(size, '衢有礼').getbbox()
+        manifest, y = caption_track([SubtitleCue(1, .4, 1.2, '衢州有礼' * 6)], size, 25, tmp_path)
+        assert title and title[3] < y
+        if w > h:
+            assert title[2] < w / 2
+        assert 'duration 0.40000000' in manifest.read_text()
+        with Image.open(tmp_path / 'cap_0.png') as gap, Image.open(tmp_path / 'cap_1.png') as line:
+            assert gap.getbbox() is None and line.getbbox()
+            assert y + line.height <= h * .93
+        layer = location_overlay(size, '烂柯棋韵')
+        assert layer.getpixel((w//2, h//2))[3] < 10
+        assert layer.getpixel((w//2, h-1))[3] > 180
 
 
 def test_action_library_and_choreographer(tmp_path: Path):
@@ -276,12 +291,44 @@ def test_action_library_and_choreographer(tmp_path: Path):
         assert dur - 5.4 <= p.beats[-1].start_sec <= dur - 3.6
 
 
+def test_interaction_actions_match_spoken_cues():
+    clips = resolve_action_clips(load_action_library(root=PROJECT_ROOT), root=PROJECT_ROOT)
+    for text, expected in [
+        ("你说得对。", "action_nod"),
+        ("听你说说看。", "action_listen"),
+        ("向老街坊致意。", "action_bow"),
+        ("下一站，邀你来烂柯山落子。", "action_stone"),
+    ]:
+        plan = plan_action_sequence([SubtitleCue(1, 5.3, 9.0, text)], 20.0, clips)
+        assert plan.beats[1].action_id == expected
+        assert plan.beats[0].action_id == plan.beats[-1].action_id == "action_zuoyi"
+
+
 def test_broll_library_all_media_files_exist():
     items = load_broll_library(root=PROJECT_ROOT)
-    assert len(items) >= 13
+    assert len(items) >= 24
     ids = {item["id"] for item in items}
-    assert {"quzhou_kaobing", "lanke_mountain", "shuitingmen_lanterns"} <= ids
+    assert {
+        "quzhou_kaobing",
+        "lanke_mountain",
+        "shuitingmen_lanterns",
+        "lixian_gate",
+        "quzhou_bell_tower",
+        "zhouxuanlingwang_temple",
+        "quzhou_museum",
+        "qujiang_dusk",
+        "longyou_minjuyuan",
+        "sanmenyuan_village",
+        "longyou_longzhou_pagoda",
+        "qingyang_village",
+        "changshan_tangxi_bridge",
+        "qianjiangyuan_park",
+    } <= ids
+    regions = {item.get("region") for item in items}
+    assert {"柯城", "衢江", "龙游", "江山", "常山", "开化"} <= regions
     for item in items:
+        assert item.get("category"), f"B-Roll item {item['id']} missing category"
+        assert item.get("region"), f"B-Roll item {item['id']} missing region"
         media_rel = str(item.get("media") or "").strip()
         assert media_rel, f"B-Roll item {item['id']} missing media path"
         media_path = PROJECT_ROOT / media_rel
@@ -339,7 +386,7 @@ def test_studio_server_overview_and_http_range():
     ov = build_overview_payload(root=PROJECT_ROOT)
     assert ov["persona"]["name"] == "衢有礼"
     assert "ditto_ready" in ov["capabilities"]
-    assert ov["capabilities"]["action_count"] == 4
+    assert ov["capabilities"]["action_count"] == len(ov["library"]["actions"]) >= 8
     assert ov["capabilities"]["broll_count"] >= 13
     assert ov["capabilities"]["audio_design_enabled"] is True
     assert load_campaign_detail("../evil", root=PROJECT_ROOT) is None
@@ -359,7 +406,7 @@ def test_studio_server_overview_and_http_range():
         r_ov = httpx.get(f"{base}/api/overview", timeout=5)
         assert r_ov.status_code == 200
         ov_json = r_ov.json()
-        assert ov_json["capabilities"]["action_count"] == 4
+        assert ov_json["capabilities"]["action_count"] == len(ov["library"]["actions"])
 
         first_cid = campaigns[0]["campaign_id"]
         r_det = httpx.get(f"{base}/api/campaigns/{first_cid}", timeout=5)

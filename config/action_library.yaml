@@ -67,3 +67,29 @@ actions:
     path: "assets/avatar/actions/action_idle_25fps.mp4"
     duration_sec: 4.52
     keywords: []
+  # 复用 base_video_storyboard.json 记录的基础片，不重复存储视频。
+  - id: "action_nod"
+    label: "微笑轻点头"
+    role: "interaction"
+    path: "assets/avatar/quyouli_base_25fps.mp4"
+    duration_sec: 5.16
+    keywords: ["点头", "认同", "说得对", "没错"]
+  # 本地合成：站姿侧头、作揖低头与站姿合成、摊掌托白子。
+  - id: "action_listen"
+    label: "侧头倾听"
+    role: "interaction"
+    path: "assets/avatar/actions/action_listen_25fps.mp4"
+    duration_sec: 4.52
+    keywords: ["倾听", "听你说", "说说看", "你觉得", "你喜欢哪"]
+  - id: "action_bow"
+    label: "欠身致意"
+    role: "interaction"
+    path: "assets/avatar/actions/action_bow_25fps.mp4"
+    duration_sec: 5.16
+    keywords: ["欠身", "致意", "致谢", "多谢", "谢谢你"]
+  - id: "action_stone"
+    label: "托子邀棋"
+    role: "interaction"
+    path: "assets/avatar/actions/action_stone_25fps.mp4"
+    duration_sec: 5.16
+    keywords: ["邀棋", "围棋", "下一局", "落子", "白子", "一盘棋", "手谈"]

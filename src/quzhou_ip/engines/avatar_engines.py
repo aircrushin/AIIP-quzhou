@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import sys
 import shutil
 import subprocess
 import time
@@ -27,12 +29,7 @@ from quzhou_ip.engines.director import (
     build_zoompan_expressions,
     parse_srt,
 )
-from quzhou_ip.engines.visual_renderer import (
-    compute_broll_layout,
-    render_broll_card_backdrop,
-    render_pip_frame_overlay,
-    render_rounded_mask,
-)
+from quzhou_ip.engines.film_layers import caption_track, film_shade, location_overlay, location_title, portrait_overlay
 from quzhou_ip.models import AvatarRenderResult, PlatformScript, VoiceSynthesisResult
 
 
@@ -69,49 +66,6 @@ def compute_subtitle_style(
     )
 
 
-def _burn_subtitles_and_brand_bar(
-    raw_video: Path,
-    srt_path: Path,
-    output_video: Path,
-    resolution: str,
-    subtitle_font: str = "Microsoft YaHei",
-) -> Path:
-    w_str, h_str = resolution.split("x")
-    width, height = int(w_str), int(h_str)
-    sub_escaped = _escape_ffmpeg_sub_path(srt_path)
-    style = compute_subtitle_style(width=width, height=height, subtitle_font=subtitle_font)
-    vf = (
-        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=#102624,"
-        f"subtitles='{sub_escaped}':charenc=UTF-8:force_style='{style}'"
-    )
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-i",
-        str(raw_video),
-        "-vf",
-        vf,
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-preset",
-        "fast",
-        "-crf",
-        "20",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-movflags",
-        "+faststart",
-        str(output_video),
-    ]
-    subprocess.run(cmd, capture_output=True, text=True, check=True)
-    return output_video
-
-
 def _ensure_pingpong_loop(base_video: Path) -> Path:
     """将短母版视频生成一次无缝正倒循环缓存，便于快速出片且不产生跳帧。"""
     loop_path = base_video.with_name(f"{base_video.stem}_pingpong.mp4")
@@ -141,6 +95,24 @@ def _ensure_pingpong_loop(base_video: Path) -> Path:
     return loop_path
 
 
+def _photo_motion(motion: str, repeat: int, size: tuple[int, int], frames: int, fps: int) -> str:
+    """Reframe recurring stills before the push/pan, preserving the target aspect ratio."""
+    w, h = size
+    focus = (.50, .33, .68, .45)[repeat % 4]
+    if repeat:
+        motion = ('zoom_in', 'pan_left', 'zoom_out', 'pan_right')[repeat % 4]
+    progress = f'min(on/{frames-1},1)'
+    zoom = f'1.065-.065*{progress}' if motion == 'zoom_out' else f'1+.065*{progress}'
+    x = '(iw-iw/zoom)*.5'
+    if motion in ('pan_left', 'pan_right'):
+        zoom = '1.105'
+        offset = '.85-.70' if motion == 'pan_left' else '.15+.70'
+        x = f'(iw-iw/zoom)*({offset}*{progress})'
+    return (f'scale={2*w}:{2*h}:force_original_aspect_ratio=increase,'
+            f'crop={2*w}:{2*h}:(iw-ow)*{focus}:(ih-oh)*.5,'
+            f"zoompan=z='{zoom}':x='{x}':y='(ih-ih/zoom)*.45':d={frames}:s={w}x{h}:fps={fps}")
+
+
 def _compose_cinematic_video(
     raw_video: Path,
     audio_path: Path,
@@ -149,7 +121,6 @@ def _compose_cinematic_video(
     resolution: str,
     hud_overlay_path: Path | None = None,
     fps: int = 25,
-    subtitle_font: str = "Microsoft YaHei",
     loop_video: bool = False,
     show_waveform: bool = False,
     director_plan: DirectorPlan | None = None,
@@ -159,146 +130,85 @@ def _compose_cinematic_video(
     topic_hint: str = "",
     root: Path = PROJECT_ROOT,
 ) -> Path:
-    """将口播数字人视频按平台比例进行广播级电影排版、动态景别镜语、实景B-Roll画卡与圆角PiP、透明HUD及硬字幕合成。"""
+    """以小礼为主镜头，全幅实景切入，最后单独合成对白。"""
+    width, height = map(int, resolution.split('x'))
+    size = (width, height)
+    cinematic_cfg = (video_cfg or {}).get('cinematic_edit') or {}
+    fade_d = max(0, float(cinematic_cfg.get('crossfade_sec', .12)))
+    is_horizontal = width / height >= 1.3
+    video_ext = {'.mp4', '.mov', '.webm', '.mkv'}
+    media_ext = video_ext | {'.jpg', '.jpeg', '.png', '.webp'}
+    inserts = [ins for ins in (director_plan.broll_inserts if director_plan else [])
+               if ins.media_path and ins.media_path.is_file() and ins.media_path.suffix.lower() in media_ext
+               and ins.duration_sec > 0]
+    aux_dir = output_video.parent / f'_{output_video.stem}_cinematic_assets'
+    aux_dir.mkdir(parents=True, exist_ok=True)
     if not hud_overlay_path or not hud_overlay_path.exists():
-        return _burn_subtitles_and_brand_bar(
-            raw_video=raw_video,
-            srt_path=srt_path,
-            output_video=output_video,
-            resolution=resolution,
-            subtitle_font=subtitle_font,
-        )
-
-    w_str, h_str = resolution.split("x")
-    width, height = int(w_str), int(h_str)
-    ratio = width / height
-    sub_escaped = _escape_ffmpeg_sub_path(srt_path)
-    style = compute_subtitle_style(width=width, height=height, subtitle_font=subtitle_font)
-
-    vcfg = video_cfg or {}
-    cinematic_cfg = (vcfg.get("cinematic_edit") or {}) if isinstance(vcfg, dict) else {}
-    edge_browser = str(
-        vcfg.get(
-            "edge_browser_path",
-            "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-        )
+        hud_overlay_path = aux_dir / 'signature.png'
+        portrait_overlay(size, persona_name).save(hud_overlay_path)
+    shade = aux_dir / 'host.png'
+    film_shade(size, host=True, title=False).save(shade)
+    captions, caption_y = caption_track(parse_srt(srt_path), size, fps, aux_dir)
+    input_args = ['-stream_loop', '-1'] if loop_video else []
+    input_args.extend(['-i', str(raw_video), '-i', str(hud_overlay_path), '-i', str(audio_path),
+                       '-i', str(shade), '-f', 'concat', '-safe', '0', '-i', str(captions)])
+    next_idx = 5
+    seen: dict[str, int] = {}
+    filters: list[str] = []
+    stage_w = round(width*.57/2)*2 if is_horizontal else width
+    filters.append(
+        f'[0:v]fps={fps},scale={stage_w}:{height}:force_original_aspect_ratio=increase,'
+        f'crop={stage_w}:{height}:(iw-ow)/2:(ih-oh)*0.22,setsar=1[host]'
     )
-    fade_d = float(cinematic_cfg.get("crossfade_sec", 0.35))
-    pip_enabled = bool(cinematic_cfg.get("pip_enabled", True))
-
-    use_camera = bool(director_plan and director_plan.camera_beats)
-    inserts: list[BrollInsert] = list(director_plan.broll_inserts) if director_plan else []
-    is_horizontal = ratio >= 1.3
-    use_pip = (not is_horizontal) and pip_enabled and bool(inserts)
-
-    layout = compute_broll_layout(width, height)
-    win_x, win_y, win_w, win_h = layout["window"]
-    win_r = int(layout["window_radius"])
-
-    aux_dir = output_video.parent / "_cinematic_assets"
-    if inserts:
-        aux_dir.mkdir(parents=True, exist_ok=True)
-
-    input_args: list[str] = []
-    if loop_video:
-        input_args.extend(["-stream_loop", "-1"])
-        if director_plan and director_plan.duration_sec > 0:
-            input_args.extend(["-t", f"{director_plan.duration_sec + 0.3:.3f}"])
-    input_args.extend(["-i", str(raw_video)])  # 0: raw avatar video
-    input_args.extend(["-i", str(hud_overlay_path)])  # 1: hud png
-    input_args.extend(["-i", str(audio_path)])  # 2: audio
-    next_idx = 3
-
-    # 预渲染实景画卡底板与共享圆角蒙版
-    broll_specs: list[dict[str, Any]] = []
-    win_mask_path: Path | None = None
-    if inserts:
-        win_mask_path = render_rounded_mask(
-            width=win_w,
-            height=win_h,
-            radius=win_r,
-            output_png=aux_dir / f"win_mask_{win_w}x{win_h}.png",
-        )
-        for idx, ins in enumerate(inserts):
-            bg_png, _ = render_broll_card_backdrop(
-                title=ins.title,
-                badge=ins.badge,
-                subtitle=ins.subtitle,
-                tip=ins.tip,
-                accent=ins.accent,
-                width=width,
-                height=height,
-                output_png=aux_dir / f"broll_{idx:02d}_{ins.item_id}.png",
-                edge_browser_path=edge_browser,
-                media_path=ins.media_path,
-            )
-            dur = max(0.8, ins.duration_sec)
-            bg_idx = next_idx
-            input_args.extend(["-loop", "1", "-t", f"{dur:.3f}", "-i", str(bg_png)])
-            next_idx += 1
-
-            media_idx: int | None = None
-            mask_idx: int | None = None
-            media_kind = "none"
-            if ins.media_path and ins.media_path.exists():
-                ext = ins.media_path.suffix.lower()
-                if ext in {".mp4", ".mov", ".webm", ".mkv"}:
-                    media_kind = "video"
-                    media_idx = next_idx
-                    input_args.extend(["-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(ins.media_path)])
-                    next_idx += 1
-                elif ext in {".jpg", ".jpeg", ".png", ".webp"}:
-                    media_kind = "image"
-                    media_idx = next_idx
-                    input_args.extend(["-i", str(ins.media_path)])
-                    next_idx += 1
-                if media_idx is not None:
-                    mask_idx = next_idx
-                    input_args.extend(["-loop", "1", "-t", f"{dur:.3f}", "-i", str(win_mask_path)])
-                    next_idx += 1
-
-            broll_specs.append(
-                {
-                    "idx": idx,
-                    "insert": ins,
-                    "dur": dur,
-                    "bg_idx": bg_idx,
-                    "media_idx": media_idx,
-                    "mask_idx": mask_idx,
-                    "media_kind": media_kind,
-                }
-            )
-
-    pip_mask_idx: int | None = None
-    pip_frame_idx: int | None = None
-    pip_geom = layout["pip"] if use_pip else None
-    if use_pip and pip_geom is not None:
-        pip_x, pip_y, pip_w, pip_h = pip_geom
-        pip_r = int(layout["pip_radius"])
-        pip_pad = int(layout["pip_pad"])
-        pip_mask_path = render_rounded_mask(
-            width=pip_w,
-            height=pip_h,
-            radius=pip_r,
-            output_png=aux_dir / f"pip_mask_{pip_w}x{pip_h}.png",
-        )
-        pip_frame_path = render_pip_frame_overlay(
-            pip_w=pip_w,
-            pip_h=pip_h,
-            radius=pip_r,
-            pad=pip_pad,
-            persona_name=persona_name,
-            output_png=aux_dir / f"pip_frame_{pip_w}x{pip_h}.png",
-            edge_browser_path=edge_browser,
-        )
-        pip_mask_idx = next_idx
-        input_args.extend(["-loop", "1", "-i", str(pip_mask_path)])
-        next_idx += 1
-        pip_frame_idx = next_idx
-        input_args.extend(["-i", str(pip_frame_path)])
-        next_idx += 1
-
+    if director_plan and director_plan.camera_beats:
+        z, x, y = build_zoompan_expressions(director_plan.camera_beats, fps=fps)
+        filters.append(f"[host]zoompan=z='{z}':x='{x}':y='{y}':d=1:s={stage_w}x{height}:fps={fps},setsar=1[person]")
+    else:
+        filters.append('[host]null[person]')
+    filters.append(f'[person]pad={width}:{height}:ow-iw:0,eq=saturation=0.88:contrast=1.035[canvas]')
+    filters.append('[canvas][3:v]overlay=0:0[lit]')
+    # Only the opening carries the wordmark; the portrait and location never compete.
+    opening = min(4.2, inserts[0].start_sec if inserts else 4.2)
+    filters.append(f'[1:v]loop=loop=-1:size=1:start=0,setpts=N/({fps}*TB),format=rgba,'
+                   f'fade=in:d=0.24:alpha=1,fade=out:st={max(0, opening-.32):.3f}:d=0.32:alpha=1[signature]')
+    filters.append('[lit][signature]overlay=0:0:shortest=1[stage_0]')
     total_dur = max(1.0, float(duration_sec or (director_plan.duration_sec if director_plan else 0.0) or 30.0))
+    for idx, ins in enumerate(inserts):
+        assert ins.media_path is not None
+        repeat = seen.get(ins.item_id, 0)
+        seen[ins.item_id] = repeat + 1
+        label = '' if repeat else location_title(ins.item_id, ins.title)
+        layer = aux_dir / f'scene_{idx}.png'
+        notices = []
+        if ins.item_id == 'shuitingmen_lanterns':
+            notices.append('2017 年元宵灯会影像')
+        if ins.item_id == 'quzhou_kaobing':
+            notices.append('外地烧饼示意 · 非衢州实拍')
+        if ins.media_path.name.startswith('cloud_scene_'):
+            notices.append('AI 动态演绎')
+        location_overlay(size, label, ' · '.join(notices)).save(layer)
+        dur = ins.duration_sec
+        if ins.media_path.suffix.lower() in video_ext:
+            input_args.extend(['-stream_loop', '-1', '-t', f'{dur:.4f}'])
+            source = (f'fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,'
+                      f'crop={width}:{height}')
+        else:
+            source = _photo_motion(ins.motion, repeat, size, max(2, round(dur*fps)), fps)
+        input_args.extend(['-i', str(ins.media_path), '-i', str(layer)])
+        filters.append(f'[{next_idx}:v]{source},setsar=1,eq=saturation=0.87:contrast=1.04[view_{idx}]')
+        fade = min(fade_d, dur*.23)
+        transition = f'fade=in:d={fade:.4f}:alpha=1,' if fade else ''
+        if fade and ins.end_sec < total_dur - 1/fps:
+            transition += f'fade=out:st={dur-fade:.4f}:d={fade:.4f}:alpha=1,'
+        filters.append(f'[view_{idx}][{next_idx+1}:v]overlay=0:0,format=yuva420p,{transition}'
+                       f'setpts=PTS-STARTPTS+{ins.start_sec:.4f}/TB[scene_{idx}]')
+        filters.append(f"[stage_{idx}][scene_{idx}]overlay=eof_action=repeat:"
+                       f"enable='between(t,{ins.start_sec:.4f},{ins.end_sec:.4f})'[stage_{idx+1}]")
+        next_idx += 2
+    filters.append(f'[stage_{len(inserts)}]null[framed]')
+    wave_w, wave_h = round(width*.42), 32
+    wave_x, wave_y = (width-wave_w)//2, round(height*.92)
+
     audio_cfg = cinematic_cfg.get("audio_design") if isinstance(cinematic_cfg, dict) else None
     audio_design = ensure_audio_assets(audio_cfg=audio_cfg, topic_hint=topic_hint, root=root)
     bgm_idx: int | None = None
@@ -311,197 +221,6 @@ def _compose_cinematic_video(
             sfx_idx = next_idx
             input_args.extend(["-i", str(audio_design["sfx_path"])])
             next_idx += 1
-
-    filters: list[str] = []
-
-    # 1) 数字人主流（可选拆出 PiP 分支）
-    if use_pip:
-        filters.append(f"[0:v]fps={fps},split=2[av_main_src][av_pip_src]")
-        main_src = "[av_main_src]"
-    else:
-        filters.append(f"[0:v]fps={fps}[av_main_src]")
-        main_src = "[av_main_src]"
-
-    if is_horizontal:
-        person_w = int(round(width * 0.545))
-        person_w -= person_w % 2
-        person_x = width - person_w
-        stage_w, stage_h = person_w, height
-    else:
-        person_x = 0
-        stage_w, stage_h = width, height
-
-    if use_camera and director_plan is not None:
-        z_expr, x_expr, y_expr = build_zoompan_expressions(director_plan.camera_beats, fps=fps)
-        filters.append(
-            f"{main_src}scale={stage_w}:{stage_h}:force_original_aspect_ratio=increase,"
-            f"crop={stage_w}:{stage_h}:(iw-{stage_w})/2:(ih-{stage_h})*0.14,setsar=1,"
-            f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d=1:s={stage_w}x{stage_h}:fps={fps},"
-            f"setsar=1[person]"
-        )
-    else:
-        filters.append(
-            f"{main_src}scale={stage_w}:{stage_h}:force_original_aspect_ratio=increase,"
-            f"crop={stage_w}:{stage_h}:(iw-{stage_w})/2:(ih-{stage_h})*0.15,setsar=1[person]"
-        )
-
-    if is_horizontal:
-        filters.append(f"color=c=#0a181a:s={width}x{height}:r={fps}[canvas]")
-        filters.append(f"[canvas][person]overlay={person_x}:0:shortest=1[stage_0]")
-        wave_w = int(width * 0.36)
-        wave_h = 40
-        wave_x = 86
-        wave_y = height - 154
-    else:
-        filters.append("[person]null[stage_0]")
-        wave_w = int(width * 0.72)
-        wave_h = 42 if height >= 1700 else 34
-        wave_x = (width - wave_w) // 2
-        if height >= 1700:
-            wave_y = height - 230
-        elif height > width:
-            wave_y = height - 154
-        else:
-            wave_y = height - 124
-
-    # 2) 构建每条实景 B-Roll 画卡（Ken Burns 动效 + 圆角实景视窗 + 平滑淡入淡出）
-    for spec in broll_specs:
-        idx = spec["idx"]
-        ins: BrollInsert = spec["insert"]
-        dur: float = spec["dur"]
-        dur_frames = max(2, int(round(dur * fps)))
-        bg_idx = spec["bg_idx"]
-        media_idx = spec["media_idx"]
-        mask_idx = spec["mask_idx"]
-        media_kind = spec["media_kind"]
-        eff_fade = min(fade_d, dur * 0.32)
-        fade_out_st = max(0.05, dur - eff_fade)
-
-        if media_kind == "image" and media_idx is not None and mask_idx is not None:
-            prog = f"min(on/{dur_frames - 1},1)"
-            if ins.motion == "zoom_out":
-                kb_z = f"1.09-0.09*{prog}"
-                kb_x = "(iw-iw/zoom)*0.5"
-                kb_y = "(ih-ih/zoom)*0.45"
-            elif ins.motion == "pan_right":
-                kb_z = "1.09"
-                kb_x = f"(iw-iw/zoom)*(0.18+0.64*{prog})"
-                kb_y = "(ih-ih/zoom)*0.45"
-            elif ins.motion == "pan_left":
-                kb_z = "1.09"
-                kb_x = f"(iw-iw/zoom)*(0.82-0.64*{prog})"
-                kb_y = "(ih-ih/zoom)*0.45"
-            else:
-                kb_z = f"1.00+0.09*{prog}"
-                kb_x = "(iw-iw/zoom)*0.5"
-                kb_y = "(ih-ih/zoom)*0.45"
-            up_w, up_h = win_w * 2, win_h * 2
-            filters.append(
-                f"[{media_idx}:v]scale={up_w}:{up_h}:force_original_aspect_ratio=increase,"
-                f"crop={up_w}:{up_h},setsar=1,"
-                f"zoompan=z='{kb_z}':x='{kb_x}':y='{kb_y}':d={dur_frames}:s={win_w}x{win_h}:fps={fps},"
-                f"format=rgba[kb_raw_{idx}]"
-            )
-            filters.append(f"[{mask_idx}:v]fps={fps},format=gray[kb_mask_{idx}]")
-            filters.append(f"[kb_raw_{idx}][kb_mask_{idx}]alphamerge[kb_rnd_{idx}]")
-            filters.append(f"[{bg_idx}:v]fps={fps},format=rgba[broll_bg_{idx}]")
-            filters.append(
-                f"[broll_bg_{idx}][kb_rnd_{idx}]overlay={win_x}:{win_y}:shortest=1[broll_comp_{idx}]"
-            )
-        elif media_kind == "video" and media_idx is not None and mask_idx is not None:
-            filters.append(
-                f"[{media_idx}:v]fps={fps},scale={win_w}:{win_h}:force_original_aspect_ratio=increase,"
-                f"crop={win_w}:{win_h},setsar=1,format=rgba[kb_raw_{idx}]"
-            )
-            filters.append(f"[{mask_idx}:v]fps={fps},format=gray[kb_mask_{idx}]")
-            filters.append(f"[kb_raw_{idx}][kb_mask_{idx}]alphamerge[kb_rnd_{idx}]")
-            filters.append(f"[{bg_idx}:v]fps={fps},format=rgba[broll_bg_{idx}]")
-            filters.append(
-                f"[broll_bg_{idx}][kb_rnd_{idx}]overlay={win_x}:{win_y}:shortest=1[broll_comp_{idx}]"
-            )
-        else:
-            filters.append(f"[{bg_idx}:v]fps={fps},format=rgba[broll_comp_{idx}]")
-
-        filters.append(
-            f"[broll_comp_{idx}]format=yuva420p,"
-            f"fade=t=in:st=0:d={eff_fade:.3f}:alpha=1,"
-            f"fade=t=out:st={fade_out_st:.3f}:d={eff_fade:.3f}:alpha=1,"
-            f"setpts=PTS-STARTPTS+{ins.start_sec:.3f}/TB[broll_ready_{idx}]"
-        )
-
-    # 3) 叠层顺序：竖屏先叠实景再叠HUD（保持顶部角标与底部底栏清晰），再叠圆角数字人PiP；
-    #    横屏先叠HUD，再在左侧播报区淡入实景展示面板（右侧数字人全程不受遮挡）。
-    cur = "stage_0"
-    if not is_horizontal:
-        for spec in broll_specs:
-            idx = spec["idx"]
-            ins = spec["insert"]
-            nxt = f"stage_b_{idx}"
-            filters.append(
-                f"[{cur}][broll_ready_{idx}]overlay=0:0:"
-                f"enable='between(t,{ins.start_sec:.3f},{ins.end_sec:.3f})':eof_action=pass[{nxt}]"
-            )
-            cur = nxt
-        filters.append(f"[{cur}][1:v]overlay=0:0:eof_action=repeat[after_hud]")
-        cur = "after_hud"
-
-        if use_pip and pip_geom is not None and pip_mask_idx is not None and pip_frame_idx is not None:
-            pip_x, pip_y, pip_w, pip_h = pip_geom
-            pip_pad = int(layout["pip_pad"])
-            pip_cw = pip_w + pip_pad * 2
-            pip_ch = pip_h + pip_pad * 2
-            zoom_w = int(round(pip_w * 1.14))
-            zoom_h = int(round(pip_h * 1.14))
-            filters.append(
-                f"[av_pip_src]scale={zoom_w}:{zoom_h}:force_original_aspect_ratio=increase,"
-                f"crop={pip_w}:{pip_h}:(iw-{pip_w})/2:(ih-{pip_h})*0.14,setsar=1,format=rgba[pip_crop]"
-            )
-            filters.append(f"[{pip_mask_idx}:v]fps={fps},format=gray[pip_mask_g]")
-            filters.append("[pip_crop][pip_mask_g]alphamerge[pip_rnd]")
-            filters.append(f"color=c=black@0.0:s={pip_cw}x{pip_ch}:r={fps},format=rgba[pip_canvas]")
-            filters.append(f"[pip_canvas][pip_rnd]overlay={pip_pad}:{pip_pad}:shortest=1[pip_padded]")
-            filters.append(
-                f"[pip_padded][{pip_frame_idx}:v]overlay=0:0:eof_action=repeat,format=yuva420p[pip_styled]"
-            )
-            num_b = len(broll_specs)
-            if num_b == 1:
-                filters.append("[pip_styled]null[pip_s_0]")
-            else:
-                split_labels = "".join(f"[pip_s_{k}]" for k in range(num_b))
-                filters.append(f"[pip_styled]split={num_b}{split_labels}")
-            for spec in broll_specs:
-                idx = spec["idx"]
-                ins = spec["insert"]
-                dur = spec["dur"]
-                eff_fade = min(fade_d, dur * 0.32)
-                fade_out_st = max(0.05, dur - eff_fade)
-                filters.append(
-                    f"[pip_s_{idx}]trim=start={ins.start_sec:.3f}:end={ins.end_sec:.3f},"
-                    f"setpts=PTS-STARTPTS,"
-                    f"fade=t=in:st=0:d={eff_fade:.3f}:alpha=1,"
-                    f"fade=t=out:st={fade_out_st:.3f}:d={eff_fade:.3f}:alpha=1,"
-                    f"setpts=PTS-STARTPTS+{ins.start_sec:.3f}/TB[pip_ready_{idx}]"
-                )
-                nxt = f"stage_p_{idx}"
-                filters.append(
-                    f"[{cur}][pip_ready_{idx}]overlay={pip_x - pip_pad}:{pip_y - pip_pad}:"
-                    f"enable='between(t,{ins.start_sec:.3f},{ins.end_sec:.3f})':eof_action=pass[{nxt}]"
-                )
-                cur = nxt
-        filters.append(f"[{cur}]null[framed]")
-    else:
-        filters.append(f"[{cur}][1:v]overlay=0:0:eof_action=repeat[after_hud]")
-        cur = "after_hud"
-        for spec in broll_specs:
-            idx = spec["idx"]
-            ins = spec["insert"]
-            nxt = f"stage_b_{idx}"
-            filters.append(
-                f"[{cur}][broll_ready_{idx}]overlay=0:0:"
-                f"enable='between(t,{ins.start_sec:.3f},{ins.end_sec:.3f})':eof_action=pass[{nxt}]"
-            )
-            cur = nxt
-        filters.append(f"[{cur}]null[framed]")
 
     audio_map = "2:a"
     if bgm_idx is not None:
@@ -562,9 +281,7 @@ def _compose_cinematic_video(
     else:
         filters.append("[framed]null[pre_sub]")
 
-    filters.append(
-        f"[pre_sub]subtitles='{sub_escaped}':charenc=UTF-8:force_style='{style}'[vout]"
-    )
+    filters.append(f'[pre_sub][4:v]overlay=0:{caption_y}:eof_action=repeat[vout]')
 
     output_video.parent.mkdir(parents=True, exist_ok=True)
     filter_script_path = output_video.with_name(f"{output_video.stem}_filtergraph.txt")
@@ -580,6 +297,7 @@ def _compose_cinematic_video(
         "[vout]",
         "-map",
         audio_map,
+        "-t", f"{total_dur:.3f}",
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -592,6 +310,7 @@ def _compose_cinematic_video(
         "aac",
         "-b:a",
         "192k",
+        "-ar", "44100", "-ac", "2",
         "-shortest",
         "-movflags",
         "+faststart",
@@ -670,7 +389,6 @@ def compose_platform_video(
         resolution=resolution,
         hud_overlay_path=hud_overlay_path,
         fps=int(video_cfg.get("fps", 25)),
-        subtitle_font=video_cfg.get("subtitle_font", "Microsoft YaHei"),
         loop_video=loop_video,
         show_waveform=show_waveform,
         director_plan=plan,
@@ -742,6 +460,75 @@ def _prepare_choreographed_base_video(
     return choreo_path, action_plan
 
 
+def drive_wav2lip(base: Path, voice: VoiceSynthesisResult, raw: Path, avatar_cfg: dict[str, Any]) -> int:
+    """Drive an already choreographed track, including an explicitly approved shot list."""
+    from quzhou_ip.studio_ai import ServiceError
+
+    cfg = avatar_cfg.get('wav2lip') or {}
+    delay = int(cfg.get('delay_frames', 2))
+    python = cfg.get('python_exe') or sys._base_executable
+    worker = PROJECT_ROOT / 'quyouli-film' / 'lipsync-test' / 'drive.py'
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run([
+            str(python), '-IB', str(worker), str(base), str(voice.wav_path),
+            str(raw), str(math.ceil(voice.duration_sec * 25)), str(delay),
+        ], check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ServiceError('Wav2Lip 生成失败，请检查本机推理环境、模型权重和人脸母版，或手动选择快速预览。') from exc
+    return delay
+
+
+class Wav2LipAvatarEngine:
+    """Mac 本机调优版：在混剪前按完整配音驱动动作母版。"""
+
+    name = "wav2lip"
+
+    def render(
+        self,
+        script: PlatformScript,
+        voice: VoiceSynthesisResult,
+        cover_path: Path,
+        output_video: Path,
+        avatar_cfg: dict[str, Any],
+        video_cfg: dict[str, Any],
+        hud_overlay_path: Path | None = None,
+        base_video_path: Path | None = None,
+    ) -> AvatarRenderResult:
+        from quzhou_ip.studio_ai import ServiceError
+
+        if sys.platform != 'darwin' or int(video_cfg.get('fps', 25)) != 25:
+            raise ServiceError('Wav2Lip 调优版需要 macOS 和 25 fps 母版。')
+        if not base_video_path or not base_video_path.is_file():
+            raise ServiceError('Wav2Lip 需要真人视频母版，请选择写实版小礼。')
+        director = _prepare_director_plan(voice.subtitle_srt_path, voice.duration_sec, video_cfg)
+        choreo, actions = _prepare_choreographed_base_video(
+            srt_path=voice.subtitle_srt_path, duration_sec=voice.duration_sec,
+            avatar_cfg=avatar_cfg, video_cfg=video_cfg, output_video=output_video,
+            base_video_path=base_video_path, broll_inserts=director.broll_inserts if director else None,
+        )
+        raw = output_video.with_name(f'{script.platform}_lipsync_raw.mp4')
+        delay = drive_wav2lip(choreo or base_video_path, voice, raw, avatar_cfg)
+        _, plan = compose_platform_video(
+            raw_video=raw, audio_path=voice.audio_path, srt_path=voice.subtitle_srt_path,
+            output_video=output_video, resolution=script.resolution, duration_sec=voice.duration_sec,
+            video_cfg=video_cfg, hud_overlay_path=hud_overlay_path, director_plan=director,
+            topic_hint=f'{script.title} {script.cover_headline} {script.spoken_script[:80]}',
+        )
+        return AvatarRenderResult(
+            provider=self.name, video_path=output_video, cover_path=cover_path,
+            resolution=script.resolution, duration_sec=voice.duration_sec,
+            mode_note=f'本机 Wav2Lip GAN 调优版（原版频谱，口型延迟 {delay} 帧，仅供内部评估）',
+            metadata={
+                'model': 'wav2lip_gan_96', 'delay_frames': delay, 'raw_lipsync_video': str(raw),
+                'broll_count': len(plan.broll_inserts) if plan else 0,
+                'camera_beats': len(plan.camera_beats) if plan else 0,
+                'action_beats': len(actions.beats) if actions else 0,
+                'action_sequence': [beat.action_id for beat in actions.beats] if actions else [],
+            },
+        )
+
+
 class LocalPreviewAvatarEngine:
     """免外部GPU依赖的本地快出预览引擎：优先使用动态真人母版视频无缝循环+HUD+配音+硬字幕，无母版时降级封面。"""
 
@@ -791,7 +578,7 @@ class LocalPreviewAvatarEngine:
                 video_cfg=video_cfg,
                 hud_overlay_path=hud_overlay_path,
                 loop_video=should_loop,
-                show_waveform=True,
+                show_waveform=False,
                 director_plan=director_plan,
                 topic_hint=f"{script.title} {script.cover_headline} {script.spoken_script[:80]}",
             )
@@ -801,7 +588,7 @@ class LocalPreviewAvatarEngine:
                 cover_path=cover_path,
                 resolution=script.resolution,
                 duration_sec=voice.duration_sec,
-                mode_note="本地多动作母版预览模式（作揖/摊掌/侧引多动作编排+动态景别+实景B-Roll画卡+PiP+真实配音+硬字幕；切换 --avatar musetalk 可开启GPU真人口型同步）",
+                mode_note="本地多动作母版预览模式（作揖/摊掌/侧引多动作编排+动态景别+全幅实景+竖排题签+真实配音+硬字幕；切换 --avatar musetalk 可开启GPU真人口型同步）",
                 metadata={
                     "broll_count": len(plan.broll_inserts) if plan else 0,
                     "camera_beats": len(plan.camera_beats) if plan else 0,
@@ -1107,9 +894,9 @@ class MuseTalkAvatarEngine:
             topic_hint=f"{script.title} {script.cover_headline} {script.spoken_script[:80]}",
         )
         mode_note = (
-            "已通过 MuseTalk 1.5 完成多动作真人口型同步，叠加动态景别、实景 B-Roll 画卡、圆角 PiP 及国风闪避配乐"
+            "已通过 MuseTalk 1.5 完成多动作真人口型同步，叠加动态景别、全幅实景、竖排题签 及国风闪避配乐"
             if action_plan is not None
-            else "已通过 MuseTalk 1.5 完成真人口型同步，叠加动态景别、实景 B-Roll 画卡、圆角 PiP 及国风闪避配乐"
+            else "已通过 MuseTalk 1.5 完成真人口型同步，叠加动态景别、全幅实景、竖排题签 及国风闪避配乐"
         )
         return AvatarRenderResult(
             provider=self.name,
@@ -1376,6 +1163,7 @@ class CommercialWebhookAvatarEngine:
 
 def get_avatar_engine(provider: str):
     registry = {
+        "wav2lip": Wav2LipAvatarEngine(),
         "local_preview": LocalPreviewAvatarEngine(),
         "duix_avatar": DuixAvatarEngine(),
         "musetalk": MuseTalkAvatarEngine(),

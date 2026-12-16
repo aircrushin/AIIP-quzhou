@@ -69,8 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument(
         "--avatar",
         default=None,
-        choices=["local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
-        help="数字人视频引擎（默认读取 config/runtime.yaml）",
+        choices=["wav2lip", "local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
+        help="数字人视频引擎（Mac 默认 wav2lip 调优版，其余读取 config/runtime.yaml）",
     )
     gen.add_argument(
         "--style",
@@ -81,8 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument(
         "--tts",
         default=None,
-        choices=["minimax_speech", "edge_tts", "duix_fish", "cosyvoice"],
-        help="语音引擎（默认读取 config/runtime.yaml）",
+        choices=["macos_say", "minimax_speech", "edge_tts", "duix_fish", "cosyvoice"],
+        help="语音引擎（Mac 默认 macos_say，其余读取 config/runtime.yaml）",
     )
     gen.add_argument(
         "--voice",
@@ -116,8 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     recomp.add_argument(
         "--avatar",
         default=None,
-        choices=["local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
-        help="配合 --redrive 指定重新驱动使用的数字人引擎（默认读取 config/runtime.yaml）",
+        choices=["wav2lip", "local_preview", "duix_avatar", "musetalk", "ditto", "commercial_webhook"],
+        help="配合 --redrive 指定重新驱动使用的数字人引擎（Mac 默认 wav2lip 调优版）",
     )
 
     live = sub.add_parser("live-push", help="将口播文案推送至成熟开源项目 LiveTalking 24小时直播间")
@@ -127,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     studio.add_argument("--host", default="127.0.0.1", help="监听地址，默认 127.0.0.1")
     studio.add_argument("--port", type=int, default=8765, help="监听端口，默认 8765")
     studio.add_argument("--open", action="store_true", help="启动后自动在默认浏览器打开")
+    sub.add_parser("mcp", help="以标准输入输出提供网页工作台同款 MCP 工具")
 
     args = parser.parse_args(argv)
     if args.command == "topics":
@@ -172,6 +173,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "studio":
         run_studio_server(host=args.host, port=args.port, open_browser=args.open, root=PROJECT_ROOT)
         return 0
+    if args.command == "mcp":
+        from quzhou_ip.studio_mcp import serve
+
+        return serve(PROJECT_ROOT)
     return 1
 
 

@@ -1,0 +1,19 @@
+{
+  "fps": 25,
+  "frames": 550,
+  "shots": [
+    [0, "tile"], [29, "temple"], [61, "wing"],
+    [77, "gate"], [104, "arch"], [117, "plan"], [128, "moss"],
+    [140, "river"], [167, "estuary"], [183, "wave"], [196, "glints"],
+    [208, "oil"], [221, "bowl"], [250, "porcelain"], [261, "spice"], [269, "vapour"],
+    [280, "mountain"], [301, "relief"], [311, "etching"], [320, "pine"], [329, "strata"],
+    [337, "board"], [358, "slate"], [366, "shell"], [373, "manual"], [380, "wood"],
+    [387, "night"], [394, "pearl"], [400, "carbon"], [406, "seal"], [412, "rim"],
+    [418, "gather"], [452, "card"]
+  ],
+  "words": [[250,"衢州"],[337,""],[358,"衢州"],[418,""]],
+  "endTitle": {
+    "zh": "衢州，曲径通四方。",
+    "en": "Quzhou — Where Every Curve Connects."
+  }
+}

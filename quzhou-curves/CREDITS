@@ -1,0 +1,21 @@
+# 《衢州》｜随片素材署名
+
+本片为摄影静帧与原创动效合成，不是现场摄制纪录。公开分享请保留此署名；下列 CC BY-SA 4.0 照片的改编画面按原许可分享，不应对其施加额外限制。字体继续遵循各自的 OFL；以下声明不为其他独立素材授予新的许可。
+
+## 摄影
+
+| 画面 | 原作、作者及许可 | 处理 |
+| --- | --- | --- |
+| 南孔大成殿、飞檐 | Siyuwj，[Temple of Southern Confucianism, 2021-09-22 07.jpg](https://commons.wikimedia.org/wiki/File:Temple_of_Southern_Confucianism,_2021-09-22_07.jpg)，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 裁切、变形对位、换色、网版纹理与运镜。 |
+| 礼贤门、拱内与苔墙 | Yumeto，[20240607 Lixian Men.jpg](https://commons.wikimedia.org/wiki/File:20240607_Lixian_Men.jpg)，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 裁切、调色、拱形变形、苔墙肌理与运镜。 |
+| 衢江远岸 | Zhangzhugang，[Quzhou 2017.10.21 17-29-34 (cropped).jpg](https://commons.wikimedia.org/wiki/File:Quzhou_2017.10.21_17-29-34_(cropped).jpg)，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 调色、曲面配准、反射与水纹合成。 |
+| 沙洲合成镜头中的植被纹理 | 江上清风1961，[清漾村园林 - panoramio.jpg](https://commons.wikimedia.org/wiki/File:清漾村园林_-_panoramio.jpg)，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | 从清漾村照片采样植被、重映射着色；不作为衢江航拍。 |
+| 卤鸭头与香料 | Fumikas Sagisavas，[Spicy braised duck's head (2).jpg](https://commons.wikimedia.org/wiki/File:Spicy_braised_duck%27s_head_(2).jpg)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 旋转取景、调色与碗、卤汁和蒸汽合成；不标示拍摄地为衢州。 |
+| 黑白围棋 | Dietmar Rabich，[Go -- 2021 -- 6732.jpg](https://commons.wikimedia.org/wiki/File:Go_--_2021_--_6732.jpg)，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 裁切、调色、运镜；不是烂柯山现场照片。 |
+
+## 字体与原创内容
+
+- Noto Serif SC Medium、Cormorant Garamond Medium Italic：分别取自 Fontsource 的 `@fontsource/noto-serif-sc@5.3.2` 和 `@fontsource/cormorant-garamond@5.3.1`，按 [SIL Open Font License 1.1](https://openfontlicense.org/) 使用。`fonts/` 内保留许可文本，字体已做字形子集化和改名。
+- 20 秒参考音轨版后段旋律卡点闪字另使用本机系统字体做样式轮换（宋体、楷体、行楷、魏碑、仿宋、苹方、兰亭黑、圆体、Toppan Bunkyu、凌慧体等），仅在本机渲染时读取，未打包进仓库；公开发布时请确认目标机器可替代这些字体，或改回已随片的 Noto 子集。
+- 石梁与山脊是烂柯山题材的程序化演绎，并非测绘或实拍。瓦釉、蓝晒、卤油、瓷纹、蒸汽、矿物纹、棋子微距、棋谱、片尾动效、旋律闪字动效与 22 秒版音轨为本片独立制作。
+- 22 秒原创配乐版未使用[用户指定参考片](https://x.com/claudeai/status/2102435511222890900/video/1)的任何画面、商标或音轨。20 秒参考音轨版使用该参考片音轨，不使用其画面或商标；供本地对比，公开发布前请确认音轨使用授权。

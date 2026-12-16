@@ -3,26 +3,31 @@ from __future__ import annotations
 import copy
 from datetime import datetime
 import json
+import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from quzhou_ip.config_loader import PROJECT_ROOT, load_persona, load_runtime
+from quzhou_ip.config_loader import PROJECT_ROOT, default_avatar_provider, load_persona, load_runtime
 from quzhou_ip.content_generator import generate_campaign_pack
 from quzhou_ip.engines.avatar_engines import (
     LiveTalkingPushClient,
     compose_platform_video,
     get_avatar_engine,
 )
+from quzhou_ip.studio_ai import StudioAI
+from quzhou_ip.engines.cloud_video import PROVIDERS, generate_clip
 from quzhou_ip.engines.tts_engine import _convert_to_wav_16k, synthesize_voice
 from quzhou_ip.engines.visual_renderer import (
     render_avatar_portrait,
     render_platform_cover,
     render_video_hud_overlay,
 )
+from quzhou_ip.engines.xhs_carousel import render_xhs_carousel
 from quzhou_ip.models import AvatarRenderResult, CampaignPack, VoiceSynthesisResult
 from quzhou_ip.publishers.manifest import export_publish_bundles
 
@@ -32,23 +37,28 @@ def _render_dashboard_html(
     campaign_dir: Path,
     renders: dict[str, AvatarRenderResult],
     covers: dict[str, Path],
+    carousels: dict[str, list[Path]] | None = None,
     root: Path = PROJECT_ROOT,
 ) -> Path:
     tpl_dir = root / "src" / "quzhou_ip" / "templates"
     env = Environment(
         loader=FileSystemLoader(str(tpl_dir)),
-        autoescape=select_autoescape(["html"]),
+        autoescape=select_autoescape(["html", "html.j2"]),
     )
     tpl = env.get_template("dashboard.html.j2")
     items = []
     for key, script in pack.scripts.items():
         render = renders.get(key)
         cover = covers.get(key)
+        carousel_paths = (carousels or {}).get(key) or []
         items.append(
             {
                 "script": script,
                 "cover_rel": cover.relative_to(campaign_dir).as_posix() if cover and cover.exists() else "",
                 "video_rel": render.video_path.relative_to(campaign_dir).as_posix() if render and render.video_path.exists() else "",
+                "carousel_rels": [
+                    p.relative_to(campaign_dir).as_posix() for p in carousel_paths if p.exists()
+                ],
                 "mode_note": render.mode_note if render else "图文/长文渠道（无需口播视频）",
                 "duration_sec": round(render.duration_sec, 1) if render else 0,
                 "provider": render.provider if render else "text_card",
@@ -123,13 +133,25 @@ def run_campaign(
     skip_video: bool = False,
     cinematic_edit: bool | None = None,
     root: Path = PROJECT_ROOT,
+    studio_ai: StudioAI | None = None,
+    approved_pack: CampaignPack | None = None,
 ) -> dict[str, Any]:
     runtime = load_runtime(root=root)
+    if studio_ai is not None:
+        tts_provider = studio_ai.speech_provider
+        if tts_provider == 'edge_tts':
+            runtime['tts'].setdefault('edge_tts', {}).update(
+                rate=f'{studio_ai.edge_rate:+d}%', pitch=f'{studio_ai.edge_pitch:+d}Hz')
+        if tts_provider == 'minimax_speech':
+            runtime['tts'][tts_provider].update(studio_ai=studio_ai, model=studio_ai.speech_model)
+    elif sys.platform == 'darwin':
+        tts_provider = tts_provider or 'macos_say'
     persona = load_persona(root=root)
-    pack = generate_campaign_pack(
+    pack = approved_pack or generate_campaign_pack(
         topic_id=topic_id,
         custom_brief=custom_brief,
         selected_platforms=platforms,
+        studio_ai=studio_ai,
         root=root,
     )
 
@@ -137,10 +159,14 @@ def run_campaign(
     campaign_dir = output_root / pack.campaign_id
     campaign_dir.mkdir(parents=True, exist_ok=True)
 
+    if voice_id in runtime.get('tts', {}).get('minimax_speech', {}).get('voice_presets', {}):
+        pack.studio_voice = voice_id
     pack_json_path = campaign_dir / "campaign_pack.json"
     pack_json_path.write_text(pack.model_dump_json(indent=2), encoding="utf-8")
 
     video_cfg = copy.deepcopy(runtime.get("video", {}))
+    if sys.platform == 'darwin':
+        video_cfg['subtitle_font'] = 'PingFang SC'
     if cinematic_edit is not None:
         video_cfg.setdefault("cinematic_edit", {})["enabled"] = bool(cinematic_edit)
     edge_browser = video_cfg.get(
@@ -157,10 +183,13 @@ def run_campaign(
         render_avatar_portrait(portrait_path, edge_browser_path=edge_browser)
 
     covers: dict[str, Path] = {}
+    carousels: dict[str, list[Path]] = {}
     renders: dict[str, AvatarRenderResult] = {}
 
-    chosen_avatar = avatar_provider or runtime.get("avatar", {}).get("provider", "local_preview")
-    avatar_engine = None if skip_video else get_avatar_engine(chosen_avatar)
+    chosen_avatar = avatar_provider or default_avatar_provider(avatar_cfg)
+    cloud = studio_ai is not None and chosen_avatar in PROVIDERS
+    avatar_engine = None if skip_video or cloud else get_avatar_engine(chosen_avatar)
+    clip = campaign_dir / 'cloud_clip.mp4'
     default_video_targets = set(video_platforms or ["douyin", "xiaohongshu", "shipinhao", "bilibili"])
 
     for key, script in pack.scripts.items():
@@ -176,6 +205,16 @@ def run_campaign(
             custom_portrait=custom_portrait,
         )
         covers[key] = cover_path
+        if key == "xiaohongshu":
+            carousel_res = render_xhs_carousel(
+                pack=pack,
+                script=script,
+                output_dir=plat_dir / "carousel",
+                edge_browser_path=edge_browser,
+                portrait_path=portrait_path,
+                root=root,
+            )
+            carousels[key] = [Path(s["path"]) for s in carousel_res["slides"]]
 
         if skip_video or key not in default_video_targets or key == "wechat_mp":
             continue
@@ -197,6 +236,23 @@ def run_campaign(
             edge_browser_path=edge_browser,
         )
         video_path = plat_dir / f"{key}_final.mp4"
+        if cloud and studio_ai is not None:
+            # A campaign shares one billed shot across all aspect ratios.
+            if not clip.exists():
+                generate_clip(chosen_avatar, studio_ai, portrait_path, pack.topic_title, clip)
+            compose_platform_video(
+                raw_video=clip, audio_path=voice.audio_path, srt_path=voice.subtitle_srt_path,
+                output_video=video_path, resolution=script.resolution, duration_sec=voice.duration_sec,
+                video_cfg=video_cfg, hud_overlay_path=hud_overlay_path, loop_video=True,
+                topic_hint=pack.topic_title, root=root,
+            )
+            renders[key] = AvatarRenderResult(
+                provider=chosen_avatar, video_path=video_path, cover_path=cover_path,
+                resolution=script.resolution, duration_sec=voice.duration_sec,
+                mode_note=f'{PROVIDERS[chosen_avatar]} 图生视频循环混剪，MiniMax 旁白，非口型同步',
+                metadata={'model': studio_ai.video_model},
+            )
+            continue
         assert avatar_engine is not None
         renders[key] = avatar_engine.render(
             script=script,
@@ -209,8 +265,8 @@ def run_campaign(
             base_video_path=base_video_path,
         )
 
-    manifest_path = export_publish_bundles(pack, campaign_dir, renders, covers)
-    dashboard_path = _render_dashboard_html(pack, campaign_dir, renders, covers, root=root)
+    manifest_path = export_publish_bundles(pack, campaign_dir, renders, covers, carousels=carousels)
+    dashboard_path = _render_dashboard_html(pack, campaign_dir, renders, covers, carousels=carousels, root=root)
 
     return {
         "campaign_id": pack.campaign_id,
@@ -221,6 +277,7 @@ def run_campaign(
         "portrait_png": str(portrait_path),
         "videos": {k: str(v.video_path) for k, v in renders.items()},
         "covers": {k: str(v) for k, v in covers.items()},
+        "carousels": {k: [str(p) for p in paths] for k, paths in carousels.items()},
     }
 
 
@@ -252,7 +309,7 @@ def recompose_campaign(
     avatar_provider: str | None = None,
     root: Path = PROJECT_ROOT,
 ) -> dict[str, Any]:
-    """复用已有高质量配音与字幕，零额外额度重新混剪；开启 redrive_avatar 时用本地 MuseTalk 1.5 驱动多动作库。"""
+    """复用已有高质量配音与字幕，零额外额度重新混剪；开启 redrive_avatar 时使用已选本地引擎驱动多动作库。"""
     src_dir = Path(campaign_dir)
     if not src_dir.is_absolute():
         src_dir = root / src_dir
@@ -294,10 +351,17 @@ def recompose_campaign(
 
     selected = set(video_platforms) if video_platforms else None
     covers: dict[str, Path] = {}
+    carousels: dict[str, list[Path]] = {}
     renders: dict[str, AvatarRenderResult] = {}
     base_video_path = resolve_base_video_path(avatar_cfg, root=root) if redrive_avatar else None
-    chosen_redrive_provider = avatar_provider or str(avatar_cfg.get("provider", "ditto"))
+    chosen_redrive_provider = avatar_provider or default_avatar_provider(avatar_cfg)
     redrive_engine = get_avatar_engine(chosen_redrive_provider) if redrive_avatar else None
+
+    source_manifest = src_dir / 'publish_bundle' / 'publish_manifest.json'
+    source_providers = {}
+    if not redrive_avatar and source_manifest.is_file():
+        items = json.loads(source_manifest.read_text(encoding='utf-8')).get('items', [])
+        source_providers = {item['platform']: item.get('avatar_provider') for item in items}
 
     for key, script in new_pack.scripts.items():
         src_plat = src_dir / "media" / key
@@ -309,6 +373,23 @@ def recompose_campaign(
         if src_cover.exists():
             shutil.copy2(src_cover, dst_cover)
             covers[key] = dst_cover
+
+        src_carousel = src_plat / "carousel"
+        dst_carousel = dst_plat / "carousel"
+        if src_carousel.is_dir() and any(src_carousel.glob("slide_*.png")):
+            shutil.copytree(src_carousel, dst_carousel, dirs_exist_ok=True)
+            carousels[key] = sorted(dst_carousel.glob("slide_*.png"))
+        elif key == "xiaohongshu":
+            portrait_path = resolve_portrait_path(avatar_cfg, root=root)
+            carousel_res = render_xhs_carousel(
+                pack=new_pack,
+                script=script,
+                output_dir=dst_carousel,
+                edge_browser_path=edge_browser,
+                portrait_path=portrait_path,
+                root=root,
+            )
+            carousels[key] = [Path(s["path"]) for s in carousel_res["slides"]]
 
         if key == "wechat_mp" or (selected is not None and key not in selected):
             continue
@@ -328,18 +409,15 @@ def recompose_campaign(
         shutil.copy2(src_audio, dst_audio)
         shutil.copy2(src_srt, dst_srt)
 
-        src_hud = src_plat / f"{key}_hud.png"
+        # Re-render the signature: older batches contain a baked-in card layout.
         dst_hud = dst_plat / f"{key}_hud.png"
-        if src_hud.exists():
-            shutil.copy2(src_hud, dst_hud)
-        else:
-            render_video_hud_overlay(
-                script=script,
-                persona_name=persona["name"],
-                brand_slogan=persona["brand_slogan"],
-                output_png=dst_hud,
-                edge_browser_path=edge_browser,
-            )
+        render_video_hud_overlay(
+            script=script,
+            persona_name=persona["name"],
+            brand_slogan=persona["brand_slogan"],
+            output_png=dst_hud,
+            edge_browser_path=edge_browser,
+        )
 
         duration_sec = _probe_media_duration(dst_audio)
         dst_video = dst_plat / f"{key}_final.mp4"
@@ -402,12 +480,12 @@ def recompose_campaign(
             root=root,
         )
         renders[key] = AvatarRenderResult(
-            provider="musetalk",
+            provider=source_providers.get(key) or "reused_lipsync",
             video_path=dst_video,
             cover_path=dst_cover,
             resolution=script.resolution,
             duration_sec=duration_sec,
-            mode_note="已复用 MuseTalk 1.5 多动作口型与温暖闺蜜配音，升级动态景别、实景 B-Roll、圆角 PiP 及国风闪避配乐",
+            mode_note="已复用原批次的口型与配音，升级动态景别、全幅实景、竖排题签 及国风闪避配乐",
             metadata={
                 "source_campaign": str(src_dir),
                 "raw_lipsync_video": str(dst_raw),
@@ -418,8 +496,8 @@ def recompose_campaign(
             },
         )
 
-    manifest_path = export_publish_bundles(new_pack, dst_dir, renders, covers)
-    dashboard_path = _render_dashboard_html(new_pack, dst_dir, renders, covers, root=root)
+    manifest_path = export_publish_bundles(new_pack, dst_dir, renders, covers, carousels=carousels)
+    dashboard_path = _render_dashboard_html(new_pack, dst_dir, renders, covers, carousels=carousels, root=root)
 
     return {
         "campaign_id": new_pack.campaign_id,
@@ -429,6 +507,7 @@ def recompose_campaign(
         "dashboard_html": str(dashboard_path),
         "videos": {k: str(v.video_path) for k, v in renders.items()},
         "covers": {k: str(v) for k, v in covers.items()},
+        "carousels": {k: [str(p) for p in paths] for k, paths in carousels.items()},
         "director_summary": {
             k: {
                 "broll_count": v.metadata.get("broll_count", 0),
@@ -439,6 +518,45 @@ def recompose_campaign(
             for k, v in renders.items()
         },
     }
+
+
+def generate_campaign_xhs_carousel(
+    campaign_id: str,
+    root: Path = PROJECT_ROOT,
+) -> dict[str, Any]:
+    """为已有作品批次零额度生成或重绘小红书 3:4 五图种草套图。"""
+    if not isinstance(campaign_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", campaign_id):
+        raise ValueError("作品批次编号无效。")
+    output_root = (root / "output").resolve()
+    campaign_dir = (output_root / campaign_id).resolve()
+    if not campaign_dir.is_relative_to(output_root) or campaign_dir == output_root:
+        raise ValueError("作品路径无效。")
+    pack_path = campaign_dir / "campaign_pack.json"
+    if not pack_path.is_file():
+        raise FileNotFoundError("未找到该作品批次的文稿数据。")
+
+    pack = CampaignPack.model_validate_json(pack_path.read_text(encoding="utf-8"))
+    script = pack.scripts.get("xiaohongshu")
+    if script is None:
+        raise ValueError("该作品未包含小红书稿件，请先生成六端或小红书批次。")
+
+    runtime = load_runtime(root=root)
+    video_cfg = runtime.get("video", {})
+    avatar_cfg = runtime.get("avatar", {})
+    edge_browser = video_cfg.get(
+        "edge_browser_path",
+        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    )
+    portrait_path = resolve_portrait_path(avatar_cfg, root=root)
+    carousel_dir = campaign_dir / "media" / "xiaohongshu" / "carousel"
+    return render_xhs_carousel(
+        pack=pack,
+        script=script,
+        output_dir=carousel_dir,
+        edge_browser_path=edge_browser,
+        portrait_path=portrait_path,
+        root=root,
+    )
 
 
 def push_to_livetalking(text: str, root: Path = PROJECT_ROOT) -> dict[str, Any]:

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "quyouli-studio": {
+      "command": "/Users/mac/Desktop/quzhou-hack/AIIP-quzhou/.venv/bin/python",
+      "args": ["-m", "quzhou_ip.studio_mcp"],
+      "cwd": "/Users/mac/Desktop/quzhou-hack/AIIP-quzhou",
+      "env": {
+        "PYTHONPATH": "/Users/mac/Desktop/quzhou-hack/AIIP-quzhou/src",
+        "QUZHOU_STUDIO_URL": "http://127.0.0.1:8765"
+      }
+    }
+  }
+}
