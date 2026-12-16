@@ -11,6 +11,13 @@ class SpotInfo(BaseModel):
     highlight: str
 
 
+class ItineraryStop(BaseModel):
+    time_slot: str
+    spot: str
+    activity: str
+    tip: str = ""
+
+
 class TopicInfo(BaseModel):
     id: str
     title: str
@@ -22,6 +29,13 @@ class TopicInfo(BaseModel):
     food_pairings: list[str]
     practical_tips: list[str]
     hashtags: list[str]
+    region: str = ""
+    duration_label: str = ""
+    itinerary: list[ItineraryStop] = Field(default_factory=list)
+    transport_note: str = ""
+    budget_note: str = ""
+    spice_guide: str = ""
+    pitfall_tips: list[str] = Field(default_factory=list)
 
 
 class PlatformScript(BaseModel):

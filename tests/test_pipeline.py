@@ -291,6 +291,19 @@ def test_action_library_and_choreographer(tmp_path: Path):
         assert dur - 5.4 <= p.beats[-1].start_sec <= dur - 3.6
 
 
+def test_interaction_actions_match_spoken_cues():
+    clips = resolve_action_clips(load_action_library(root=PROJECT_ROOT), root=PROJECT_ROOT)
+    for text, expected in [
+        ("你说得对。", "action_nod"),
+        ("听你说说看。", "action_listen"),
+        ("向老街坊致意。", "action_bow"),
+        ("下一站，邀你来烂柯山落子。", "action_stone"),
+    ]:
+        plan = plan_action_sequence([SubtitleCue(1, 5.3, 9.0, text)], 20.0, clips)
+        assert plan.beats[1].action_id == expected
+        assert plan.beats[0].action_id == plan.beats[-1].action_id == "action_zuoyi"
+
+
 def test_broll_library_all_media_files_exist():
     items = load_broll_library(root=PROJECT_ROOT)
     assert len(items) >= 24
@@ -373,7 +386,7 @@ def test_studio_server_overview_and_http_range():
     ov = build_overview_payload(root=PROJECT_ROOT)
     assert ov["persona"]["name"] == "衢有礼"
     assert "ditto_ready" in ov["capabilities"]
-    assert ov["capabilities"]["action_count"] == 4
+    assert ov["capabilities"]["action_count"] == len(ov["library"]["actions"]) >= 8
     assert ov["capabilities"]["broll_count"] >= 13
     assert ov["capabilities"]["audio_design_enabled"] is True
     assert load_campaign_detail("../evil", root=PROJECT_ROOT) is None
@@ -393,7 +406,7 @@ def test_studio_server_overview_and_http_range():
         r_ov = httpx.get(f"{base}/api/overview", timeout=5)
         assert r_ov.status_code == 200
         ov_json = r_ov.json()
-        assert ov_json["capabilities"]["action_count"] == 4
+        assert ov_json["capabilities"]["action_count"] == len(ov["library"]["actions"])
 
         first_cid = campaigns[0]["campaign_id"]
         r_det = httpx.get(f"{base}/api/campaigns/{first_cid}", timeout=5)

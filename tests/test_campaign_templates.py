@@ -8,6 +8,22 @@ from quzhou_ip.storyboard import split_lines
 from quzhou_ip.studio_ai import StudioAI
 
 
+EXPECTED_TOPICS = {
+    'ancient_city_night',
+    'xianla_food_tour',
+    'lanke_go_mountain',
+    'longyou_kaihua_art',
+    'qujiang_dusk_walk',
+    'longyou_heritage_village',
+    'jiangshan_nianbadu_day',
+    'changshan_kaihua_slow',
+}
+
+
+def test_all_eight_topics_registered_in_angles():
+    assert set(ANGLES.keys()) == EXPECTED_TOPICS
+
+
 @pytest.mark.parametrize('topic_id', list(ANGLES))
 def test_local_copy_has_platform_specific_openings_and_clip_ready_lines(topic_id):
     scripts = generate_campaign_pack(topic_id, studio_ai=StudioAI(copy_provider='template')).scripts
@@ -24,6 +40,11 @@ def test_local_copy_has_platform_specific_openings_and_clip_ready_lines(topic_id
             assert 1 <= len(lines) <= 8
             assert all(6 <= len(line) <= 40 for line in lines)
     assert '## 出发前要核对什么？' in scripts['wechat_mp'].caption_body
+    assert '## 行程速览' in scripts['wechat_mp'].caption_body
+    assert '## 动线时间表' in scripts['wechat_mp'].caption_body
+    assert '【动线时间表】' in scripts['xiaohongshu'].caption_body
+    assert '辣度提示' in scripts['xiaohongshu'].caption_body
+    assert '【交通与避坑贴士】' in scripts['xiaohongshu'].caption_body
 
 
 def test_culture_distinguishes_legend_and_marks_missing_footage():
@@ -51,3 +72,22 @@ def test_unknown_brief_does_not_add_unrequested_draft_facts():
     assert '水亭门' not in script.caption_body
     assert '轮椅可达' not in script.caption_body
     assert '先选一个' in script.caption_body
+
+
+@pytest.mark.parametrize(
+    ('brief', 'expected_token', 'forbidden_token'),
+    [
+        ('国庆廿八都古镇免票攻略，想吃铜锣糕', '廿八都', '免票'),
+        ('周末带父母逛龙游民居苑，半价门票', '龙游民居苑', '半价'),
+        ('常山免费游，看傥溪桥喝双柚汁', '常山', '免费游'),
+        ('暑假去钱江源避暑吸氧，全场五折', '钱江源', '五折'),
+    ],
+)
+def test_county_custom_brief_keywords_hit_accurately_without_unconfirmed_offers(brief, expected_token, forbidden_token):
+    pack = generate_campaign_pack(custom_brief=brief, studio_ai=StudioAI(copy_provider='template'))
+    assert expected_token in pack.scripts['douyin'].spoken_script
+    assert expected_token in pack.scripts['xiaohongshu'].caption_body
+    for script in pack.scripts.values():
+        copy = script.title + script.spoken_script + script.caption_body
+        assert forbidden_token not in copy
+        assert 'AI数字人辅助生成' in script.caption_body

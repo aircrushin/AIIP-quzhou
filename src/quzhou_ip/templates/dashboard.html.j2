@@ -40,6 +40,9 @@
   pre { white-space: pre-wrap; font-family: inherit; background: #faf8f2; padding: 10px 12px; border-radius: 10px; border: 1px solid #ece5d6; margin: 0; }
   .tags { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
   .tag { font-size: 12px; background: #edf3f1; color: var(--teal); padding: 3px 9px; border-radius: 999px; }
+  .carousel-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+  .carousel-strip a { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #f4efe4; }
+  .carousel-strip img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
   .foot { padding: 12px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); background: #fcfbf8; }
   .guard { margin-top: 24px; background: #fff9ee; border: 1px solid #ead4a4; border-radius: 14px; padding: 16px 20px; }
 </style>
@@ -71,6 +74,12 @@
         <pre>{{ item.script.spoken_script }}</pre>
         <div class="label">平台发布文案</div>
         <pre>{{ item.script.caption_body }}</pre>
+        {% if item.carousel_rels %}
+        <div class="label">小红书 3:4 多图种草套图（{{ item.carousel_rels|length }} 张）</div>
+        <div class="carousel-strip">
+          {% for rel in item.carousel_rels %}<a href="{{ rel }}" target="_blank" rel="noreferrer"><img src="{{ rel }}" alt="{{ item.script.title }} 第{{ loop.index }}图"/></a>{% endfor %}
+        </div>
+        {% endif %}
         <div class="tags">
           {% for tag in item.script.hashtags %}<span class="tag">#{{ tag }}</span>{% endfor %}
         </div>

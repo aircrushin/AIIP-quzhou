@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { VideoCut } from '@/components/VideoCut';
 import { DirectorTimeline } from '@/components/DirectorTimeline';
+import { XhsCarouselCard } from '@/components/XhsCarouselCard';
+import { extractCarouselData } from '@/lib/xhs-carousel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -150,6 +152,8 @@ export function ReviewStage({
 
   const script = currentAsset.script;
   const hasVideo = Boolean(currentAsset.video_url);
+  const carouselData = extractCarouselData(currentAsset);
+  const showXhsCarousel = activePlatform === 'xiaohongshu' || carouselData.slides.length > 0;
 
   return (
     <section className="flex min-w-0 flex-col gap-5">
@@ -364,6 +368,14 @@ export function ReviewStage({
               ) : null}
             </div>
           </div>
+          {showXhsCarousel && !(cutting && hasVideo) ? (
+            <XhsCarouselCard
+              campaignId={campaign.campaign_id}
+              asset={currentAsset}
+              token={token}
+              disabled={isJobRunning}
+            />
+          ) : null}
         </FramePanel>
       </Frame>
 

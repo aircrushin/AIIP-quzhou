@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import mimetypes
 import os
@@ -11,6 +12,9 @@ import time
 import urllib.parse
 import uuid
 import webbrowser
+import zipfile
+from email.parser import BytesParser
+from email.policy import default as email_default_policy
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,13 +31,21 @@ from quzhou_ip.config_loader import (
     macos_avatar_provider,
 )
 from quzhou_ip.engines.action_choreographer import resolve_action_clips
+from quzhou_ip.engines.xhs_carousel import load_carousel_slides
+from quzhou_ip.live_slicer import (
+    MAX_UPLOAD_BYTES,
+    analyze_livestream,
+    export_live_slices,
+    list_live_sources,
+    save_uploaded_source,
+)
 from quzhou_ip.copy_catalog import catalog
 from quzhou_ip import chat_render, finals_showcase, harness_history, local_harness, studio_chat, studio_draft
 from quzhou_ip.studio_ai import StudioAI, ServiceError
 from quzhou_ip.provider_settings import ProviderSettingsStore
 from quzhou_ip.storyboard import BoardRequest, library, read_board, update_board
 from pydantic import ValidationError
-from quzhou_ip.pipeline import recompose_campaign, run_campaign
+from quzhou_ip.pipeline import generate_campaign_xhs_carousel, recompose_campaign, run_campaign
 
 
 class StudioJobManager:
@@ -286,6 +298,22 @@ def list_campaigns_summary(root: Path = PROJECT_ROOT) -> list[dict[str, Any]]:
     return items
 
 
+def _serialize_carousel_slides(carousel_dir: Path, root: Path) -> list[dict[str, Any]]:
+    slides = load_carousel_slides(carousel_dir)
+    return [
+        {
+            "index": s["index"],
+            "role": s["role"],
+            "label": s["label"],
+            "title": s["title"],
+            "filename": s["filename"],
+            "url": _safe_rel_url(s["file_path"], root),
+            "scene_ids": s["scene_ids"],
+        }
+        for s in slides
+    ]
+
+
 def load_campaign_detail(campaign_id: str, root: Path = PROJECT_ROOT) -> dict[str, Any] | None:
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", campaign_id):
         return None
@@ -302,6 +330,7 @@ def load_campaign_detail(campaign_id: str, root: Path = PROJECT_ROOT) -> dict[st
         cover_path = pdir / f"{key}_cover.png"
         action_plan_path = pdir / f"{key}_final_action_plan.json"
         director_plan_path = pdir / f"{key}_final_director_plan.json"
+        carousel_slides = _serialize_carousel_slides(pdir / "carousel", root)
         platforms_out[key] = {
             "script": script,
             "board": read_board(pdir / 'storyboard', script, assets, pack.get('studio_voice', 'warm_bestie'))
@@ -309,6 +338,12 @@ def load_campaign_detail(campaign_id: str, root: Path = PROJECT_ROOT) -> dict[st
             "video_url": _safe_rel_url(video_path, root) if video_path.exists() else "",
             "video_path": str(video_path) if video_path.exists() else "",
             "cover_url": _safe_rel_url(cover_path, root) if cover_path.exists() else "",
+            "carousel_slides": carousel_slides,
+            "carousel_zip_url": (
+                f"/api/campaigns/{urllib.parse.quote(campaign_id)}/carousel.zip?platform={urllib.parse.quote(key)}"
+                if carousel_slides
+                else ""
+            ),
             "action_plan": (
                 json.loads(action_plan_path.read_text(encoding="utf-8"))
                 if action_plan_path.exists()
@@ -366,10 +401,45 @@ def build_overview_payload(root: Path = PROJECT_ROOT) -> dict[str, Any]:
                 runtime.get("video", {}).get("cinematic_edit", {}).get("audio_design", {}).get("enabled", True)
             ),
             "showcase_url": _safe_rel_url(showcase, root) if showcase.exists() else "",
+            "live_slicer": True,
         },
         "topics": topics,
         "campaigns": list_campaigns_summary(root=root),
     }
+
+
+def _parse_multipart_upload(content_type: str, body: bytes) -> tuple[str, bytes, str | None, str | None]:
+    if not content_type or "multipart/form-data" not in content_type.lower():
+        raise ValueError("请使用 multipart/form-data 格式上传直播回放视频。")
+    header_block = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1", errors="replace")
+    msg = BytesParser(policy=email_default_policy).parsebytes(header_block + body)
+    if not msg.is_multipart():
+        raise ValueError("上传数据格式无效，缺少 multipart 分段。")
+
+    filename = ""
+    video_bytes = b""
+    srt_text: str | None = None
+    title: str | None = None
+
+    for part in msg.iter_parts():
+        name = (part.get_param("name", header="content-disposition") or "").strip().lower()
+        part_filename = part.get_filename()
+        payload = part.get_payload(decode=True) or b""
+        if name in ("video", "file"):
+            filename = part_filename or "upload.mp4"
+            video_bytes = payload
+        elif name in ("srt_text", "srt", "subtitle", "subtitles"):
+            decoded = payload.decode("utf-8", errors="replace").strip()
+            if decoded:
+                srt_text = decoded
+        elif name == "title":
+            decoded = payload.decode("utf-8", errors="replace").strip()
+            if decoded:
+                title = decoded
+
+    if not video_bytes:
+        raise ValueError("请上传直播回放视频文件（MP4/MOV/M4V）。")
+    return filename, video_bytes, srt_text, title
 
 
 def create_studio_server(
@@ -389,6 +459,8 @@ def create_studio_server(
     chat_enabled = os.getenv('QUZHOU_LOCAL_CHAT', '1') == '1'
     chat_slot = threading.Lock()
     video_cut_slot = threading.Lock()
+    carousel_slot = threading.Lock()
+    live_slicer_export_slot = threading.Lock()
     resolved_history_dir = history_dir
     if resolved_history_dir is None:
         env_history_dir = os.getenv("QUZHOU_HARNESS_HISTORY_DIR", "").strip()
@@ -798,6 +870,45 @@ def create_studio_server(
                     }
                 )
                 return
+            if path == "/api/live-slicer/sources":
+                self._send_json({"sources": list_live_sources(root)})
+                return
+            carousel_zip_match = re.fullmatch(r"/api/campaigns/([A-Za-z0-9_.-]+)/carousel\.zip", path)
+            if carousel_zip_match:
+                cid = carousel_zip_match.group(1)
+                qs = urllib.parse.parse_qs(parsed.query)
+                platform = (qs.get("platform") or ["xiaohongshu"])[0]
+                if not re.fullmatch(r"[a-z0-9_]{1,32}", platform):
+                    self._send_json({"error": "平台参数无效"}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                output_root = (root / "output").resolve()
+                cdir = (output_root / cid).resolve()
+                if not cdir.is_relative_to(output_root) or cdir == output_root:
+                    self._send_json({"error": "Campaign not found"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                slides = load_carousel_slides(cdir / "media" / platform / "carousel")
+                if not slides:
+                    self._send_json({"error": "该作品暂未生成小红书套图"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    for slide in slides:
+                        safe_label = re.sub(r"[^\w一-鿿-]+", "", slide["label"]) or f"slide{slide['index']}"
+                        arcname = f"{slide['index']:02d}_{safe_label}.png"
+                        zf.write(slide["file_path"], arcname=arcname)
+                    copy_md = cdir / "publish_bundle" / platform / "copywriting.md"
+                    if copy_md.is_file():
+                        zf.write(copy_md, arcname="小红书发布文案.md")
+                payload_bytes = buf.getvalue()
+                filename = f"{cid}_{platform}_carousel.zip"
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Length", str(len(payload_bytes)))
+                self._send_cors_headers()
+                self.end_headers()
+                self.wfile.write(payload_bytes)
+                return
             if path.startswith("/api/campaigns/"):
                 cid = path[len("/api/campaigns/") :].strip("/")
                 detail = load_campaign_detail(cid, root=root)
@@ -848,6 +959,34 @@ def create_studio_server(
                 self._local_chat(parsed.path)
                 return
             length = int(self.headers.get("Content-Length", "0") or 0)
+            if parsed.path == "/api/live-slicer/upload":
+                if not self._is_authorized({}):
+                    self._send_json({'error': '请检查工坊生成口令。'}, HTTPStatus.UNAUTHORIZED)
+                    return
+                max_body = MAX_UPLOAD_BYTES + 2 * 1024 * 1024
+                if length <= 0 or length > max_body:
+                    self._send_json({'error': '上传文件大小超出限制（最大 200MB）。'}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE if length > max_body else HTTPStatus.BAD_REQUEST)
+                    return
+                raw_upload = self.rfile.read(length)
+                try:
+                    filename, video_bytes, srt_text, title = _parse_multipart_upload(
+                        self.headers.get("Content-Type", ""),
+                        raw_upload,
+                    )
+                    self._send_json(
+                        save_uploaded_source(
+                            root,
+                            filename,
+                            video_bytes,
+                            srt_text=srt_text,
+                            title=title,
+                        )
+                    )
+                except ValueError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
+                except Exception as exc:
+                    self._send_json({'error': f'上传直播回放失败：{exc}'}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
             if parsed.path == '/api/video-cut' and (
                 not 0 < length <= 4096 or self.headers.get_content_type() != 'application/json'
                 or self.headers.get('Sec-Fetch-Site', 'same-origin') not in ('same-origin', 'none')
@@ -880,6 +1019,35 @@ def create_studio_server(
                     self._send_json({'url': _safe_rel_url(movie, root)})
                 finally:
                     video_cut_slot.release()
+                return
+
+            if parsed.path == "/api/live-slicer/analyze":
+                if not isinstance(payload, dict) or not self._is_authorized(payload):
+                    self._send_json({'error': '请检查工坊生成口令。'}, HTTPStatus.UNAUTHORIZED)
+                    return
+                try:
+                    self._send_json(analyze_livestream(root, payload))
+                except ValueError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
+                except Exception as exc:
+                    self._send_json({'error': f'AI 直播切片分析失败：{exc}'}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if parsed.path == "/api/live-slicer/export":
+                if not isinstance(payload, dict) or not self._is_authorized(payload):
+                    self._send_json({'error': '请检查工坊生成口令。'}, HTTPStatus.UNAUTHORIZED)
+                    return
+                if not live_slicer_export_slot.acquire(blocking=False):
+                    self._send_json({'error': '本机正在导出另一批直播切片，请稍后再试。'}, HTTPStatus.CONFLICT)
+                    return
+                try:
+                    self._send_json(export_live_slices(root, payload))
+                except ValueError as exc:
+                    self._send_json({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
+                except Exception as exc:
+                    self._send_json({'error': f'直播切片导出失败：{exc}'}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                finally:
+                    live_slicer_export_slot.release()
                 return
             if parsed.path == '/api/storyboard':
                 if not isinstance(payload, dict) or not self._is_authorized(payload):
@@ -918,6 +1086,43 @@ def create_studio_server(
                     self._send_json({'error': str(exc)}, status=HTTPStatus.BAD_REQUEST)
                     return
                 self._send_json(job, status=HTTPStatus.ACCEPTED)
+                return
+            if parsed.path == "/api/xiaohongshu-cards":
+                if not isinstance(payload, dict) or not self._is_authorized(payload):
+                    self._send_json({"error": "需要有效的生成口令 (X-Studio-Token)"}, status=HTTPStatus.UNAUTHORIZED)
+                    return
+                cid = payload.get("campaign_id")
+                if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", cid):
+                    self._send_json({"error": "作品批次编号无效。"}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                if not carousel_slot.acquire(blocking=False):
+                    self._send_json({"error": "正在绘制另一套小红书图文，请稍后再试。"}, status=HTTPStatus.CONFLICT)
+                    return
+                try:
+                    generate_campaign_xhs_carousel(cid, root=root)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                except Exception as exc:
+                    self._send_json({"error": f"小红书套图生成失败：{exc}"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+                else:
+                    slides = _serialize_carousel_slides(
+                        root / "output" / cid / "media" / "xiaohongshu" / "carousel",
+                        root,
+                    )
+                    self._send_json(
+                        {
+                            "campaign_id": cid,
+                            "platform": "xiaohongshu",
+                            "slides": slides,
+                            "zip_url": f"/api/campaigns/{urllib.parse.quote(cid)}/carousel.zip?platform=xiaohongshu"
+                            if slides
+                            else "",
+                        }
+                    )
+                finally:
+                    carousel_slot.release()
                 return
             if parsed.path == "/api/recompose":
                 if not self._is_authorized(payload):

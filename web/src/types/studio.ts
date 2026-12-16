@@ -24,6 +24,14 @@ export interface CapabilitiesInfo {
   broll_count: number;
   audio_design_enabled: boolean;
   showcase_url: string;
+  live_slicer?: boolean;
+}
+
+export interface TopicItineraryStop {
+  time_slot: string;
+  spot: string;
+  activity: string;
+  tip?: string;
 }
 
 export interface TopicItem {
@@ -32,6 +40,13 @@ export interface TopicItem {
   category: string;
   summary?: string;
   highlights?: string[];
+  region?: string;
+  duration_label?: string;
+  itinerary?: TopicItineraryStop[];
+  transport_note?: string;
+  budget_note?: string;
+  spice_guide?: string;
+  pitfall_tips?: string[];
 }
 
 export interface CampaignSummary {
@@ -152,7 +167,7 @@ export interface Library {
   traits: string[];
   voice_style: string;
   voices: { id: string; url: string }[];
-  actions: { id: string; label: string; url: string }[];
+  actions: { id: string; label: string; url: string; poster?: string }[];
   scenes: { id: string; label: string; description: string; url: string; category?: string; region?: string; badge?: string }[];
 }
 export interface ShotEdit { text: string; scene: string; action: string }

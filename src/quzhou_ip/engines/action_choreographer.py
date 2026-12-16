@@ -165,7 +165,9 @@ def plan_action_sequence(
 
     rhythm_cycle = [explain_id, idle_id, recommend_id, explain_id, idle_id]
     cycle_idx = 0
-    recommend_spec = clips[recommend_id]
+    # 先匹配有明确语境的互动动作，再考虑通用的路线推荐。
+    gestures = [clip for clip in clips.values() if clip.role == "interaction"]
+    gestures.append(clips[recommend_id])
     min_full_step = min(
         clips[cid].duration_sec - fade
         for cid in (explain_id, recommend_id, idle_id)
@@ -179,14 +181,18 @@ def plan_action_sequence(
         broll_ratio = _slot_broll_coverage(slot_start, est_end, broll_list)
         slot_txt = _slot_text(slot_start, est_end, cues)
 
-        matched_rec_kw = next((kw for kw in recommend_spec.keywords if kw in slot_txt), None)
+        match = next(
+            ((spec.action_id, kw) for spec in gestures if spec.action_id != prev_id
+             for kw in spec.keywords if kw in slot_txt),
+            None,
+        )
 
         if broll_ratio >= 0.65 and idle_id in clips and prev_id != idle_id:
             pick_id = idle_id
             reason = "broll_calm_hold"
-        elif matched_rec_kw and prev_id != recommend_id:
-            pick_id = recommend_id
-            reason = f"keyword:{matched_rec_kw}"
+        elif match:
+            pick_id, keyword = match
+            reason = f"keyword:{keyword}"
         else:
             pick_id = rhythm_cycle[cycle_idx % len(rhythm_cycle)]
             cycle_idx += 1

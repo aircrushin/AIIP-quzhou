@@ -335,3 +335,13 @@ export function startBoardJob(payload: BoardCommand & {
     body: JSON.stringify(payload),
   });
 }
+
+export function generateXhsCarousel(campaignId: string, token = '') {
+  return requestJson<import('./xhs-carousel').CarouselPayload>('/api/xiaohongshu-cards', {
+    method: 'POST',
+    signal: AbortSignal.timeout(65_000),
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
+    body: JSON.stringify({ campaign_id: campaignId }),
+  });
+}
+

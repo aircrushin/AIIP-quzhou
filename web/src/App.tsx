@@ -7,6 +7,8 @@ import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { CampaignHistory, GenerationOptions, JobStatus } from '@/components/ControlSidebar';
 import { AssetLibrary, Storyboard } from '@/components/Storyboard';
+import { FinalsStoryboard } from '@/components/FinalsStoryboard';
+import { LiveSlicer } from '@/components/LiveSlicer';
 import { ReviewStage } from '@/components/ReviewStage';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { ApiSettings } from '@/components/ApiSettings';
@@ -376,8 +378,8 @@ export default function App() {
                 busy={isJobRunning}
                 activeJob={activeJob}
                 campaign={activeCampaign}
-                activePlatform={activePlatform}
                 campaigns={overview.campaigns}
+                activePlatform={activePlatform}
                 savedProviders={savedProviders}
                 onRender={handleChatRender}
               />
@@ -407,8 +409,14 @@ export default function App() {
                 onGenerate={() => void handleGenerate(draft)} isJobRunning={isJobRunning}
               />} />
             </Activity>
-            {view === 'history' && overview.capabilities.showcase_url && (
-              <a href="#showcase" className="inline-flex text-sm font-medium text-primary hover:underline">播放精选作品 · 衢有礼路演样片（60 秒）</a>
+            {view === 'live' && (
+              <LiveSlicer token={settings.token.trim()} onSelectCampaign={openCampaign} />
+            )}
+            {view === 'history' && (overview.finals || overview.capabilities.showcase_url) && (
+              <div className="flex flex-wrap items-center gap-4 text-sm">
+                {overview.finals && <a href="#finals" className="font-medium text-primary hover:underline">查看决赛主片《这一手，你先》</a>}
+                {overview.capabilities.showcase_url && <a href="#showcase" className="font-medium text-primary hover:underline">播放精选作品 · 衢有礼路演样片（60 秒）</a>}
+              </div>
             )}
             {(view === 'review' || view === 'board') && (
               <nav aria-label="作品操作" className="flex items-center gap-4 text-sm">
@@ -432,12 +440,24 @@ export default function App() {
               <AssetTabs view={view}>
                 {overview.library ? <AssetLibrary view={view} assets={overview.library}
                   persona={overview.persona} voice={voiceId} onVoice={setVoiceId}
-                  finals={overview.finals} richPersona={overview.rich_persona}
+                  richPersona={overview.rich_persona}
                   onImportClip={seed => { setClip(prev => ({ id: prev.id + 1, state: seed })); window.location.hash = 'clip'; }} /> : (
                   <p className="py-12 text-center text-sm">当前工坊暂无对应素材。
                     <a className="ml-2 underline" href="#create">去六端策划</a></p>
                 )}
               </AssetTabs>
+            )}
+            {view === 'finals' && overview.library && (
+              <>
+                <nav aria-label="决赛主片操作" className="flex items-center gap-4 text-sm">
+                  <a href="#history" className="text-muted-foreground hover:underline">返回作品列表</a>
+                </nav>
+                <FinalsStoryboard
+                  finals={overview.finals}
+                  assets={overview.library}
+                  onImportClip={seed => { setClip(prev => ({ id: prev.id + 1, state: seed })); window.location.hash = 'clip'; }}
+                />
+              </>
             )}
             {overview.library && activeCampaign && (
               <Activity mode={view === 'board' ? 'visible' : 'hidden'}>
@@ -446,8 +466,9 @@ export default function App() {
               </Activity>
             )}
             {((view === 'board' && (!overview.library || !activeCampaign))
-              || (view === 'showcase' && !overview.capabilities.showcase_url)) && (
-              <p className="py-12 text-center text-sm">{view === 'board' && !activeCampaign ? '请先生成作品，再编辑分镜。' : '当前工坊暂无对应素材。'}
+              || (view === 'showcase' && !overview.capabilities.showcase_url)
+              || (view === 'finals' && !overview.library)) && (
+              <p className="py-12 text-center text-sm">{view === 'board' && !activeCampaign ? '请先生成作品，再编辑分镜。' : view === 'finals' ? '当前工坊暂无决赛主片素材。' : '当前工坊暂无对应素材。'}
                 <a className="ml-2 underline" href="#create">去六端策划</a></p>
             )}
             {(view === 'review' || (view === 'showcase' && overview.capabilities.showcase_url)) && <ReviewStage

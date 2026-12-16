@@ -165,6 +165,7 @@ class _Reply(_Strict):
 # model's catalogue from arbitrary asset descriptions, file names or persona notes.
 _PUBLIC_NAMES = {
     'action_zuoyi': '作揖', 'action_explain': '摊手讲解', 'action_recommend': '侧手推荐', 'action_idle': '自然站立',
+    'action_nod': '微笑点头', 'action_listen': '侧头倾听', 'action_bow': '欠身致意', 'action_stone': '托子邀棋',
     'confucius_temple': '孔氏南宗家庙', 'confucius_siluge': '思鲁阁', 'shuitingmen_gate': '水亭门', 'ancient_wall_walk': '古城墙步道',
     'xianla_braised': '三头一掌', 'changshan_huyou': '常山双柚汁', 'quzhou_kaobing': '炭炉烤饼',
     'jianglang_mountain': '江郎山', 'lanke_mountain': '烂柯山', 'shuitingmen_lanterns': '水亭门夜灯',

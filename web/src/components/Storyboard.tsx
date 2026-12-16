@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Film, LockKeyhole, LockKeyholeOpen, Sparkles } from 'lucide-react';
-import { FinalsStoryboard } from '@/components/FinalsStoryboard';
+import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import { QuyouliProfile } from '@/components/QuyouliProfile';
 import type { AssetView } from '@/components/StudioHeader';
 import { Button } from '@/components/ui/button';
 import { Frame, FramePanel } from '@/components/ui/frame';
 import { Textarea } from '@/components/ui/textarea';
 import type { ChatState } from '@/lib/chat';
-import type { FinalsShowcase, RichPersonaDetail } from '@/lib/finals';
+import type { RichPersonaDetail } from '@/lib/finals';
 import type { Board, BoardCommand, CampaignDetail, Library, PersonaInfo, ShotEdit } from '@/types/studio';
 
 const voices: Record<string, string> = { warm_bestie: '温暖闺蜜', gentle_senior: '温润知性', soft_girl: '软萌清甜' };
@@ -19,7 +18,6 @@ export function AssetLibrary({
   persona,
   voice,
   onVoice,
-  finals = null,
   richPersona = null,
   onImportClip,
 }: {
@@ -28,60 +26,22 @@ export function AssetLibrary({
   persona: PersonaInfo;
   voice: string;
   onVoice: (id: string) => void;
-  finals?: FinalsShowcase | null;
   richPersona?: RichPersonaDetail | null;
   onImportClip?: (seed: ChatState) => void;
 }) {
-  const [libraryTab, setLibraryTab] = useState<'profile' | 'finals'>('profile');
   const [sceneCategory, setSceneCategory] = useState('全部');
   const categories = ['全部', ...Array.from(new Set(assets.scenes.map(s => s.category).filter((c): c is string => !!c)))];
   const regions = Array.from(new Set(assets.scenes.map(s => s.region).filter((r): r is string => !!r)));
   const visibleScenes = sceneCategory === '全部' ? assets.scenes : assets.scenes.filter(s => s.category === sceneCategory);
   return <Frame><FramePanel className="space-y-7 p-5 text-sm leading-relaxed sm:p-6">
-    {view === 'library' && <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-        <div className="inline-flex flex-wrap items-center gap-2" role="tablist" aria-label="小礼档案视图">
-          <Button
-            type="button"
-            role="tab"
-            size="sm"
-            aria-selected={libraryTab === 'profile'}
-            variant={libraryTab === 'profile' ? 'default' : 'outline'}
-            onClick={() => setLibraryTab('profile')}
-          >
-            <Sparkles className="size-4" />
-            IP 形象档案
-          </Button>
-          <Button
-            type="button"
-            role="tab"
-            size="sm"
-            aria-selected={libraryTab === 'finals'}
-            variant={libraryTab === 'finals' ? 'default' : 'outline'}
-            onClick={() => setLibraryTab('finals')}
-          >
-            <Film className="size-4" />
-            决赛主片《这一手，你先》
-          </Button>
-        </div>
-        <span className="text-xs text-muted-foreground">
-          {libraryTab === 'profile' ? '宋韵青瓷美学 · 人设声线与 IP 矩阵' : '60 秒 · 17 镜 · 三幕故事板与一键精剪导入'}
-        </span>
-      </div>
-      {libraryTab === 'profile' ? (
-        <QuyouliProfile
-          persona={persona}
-          assets={assets}
-          richPersona={richPersona}
-          voice={voice}
-          onVoice={onVoice}
-          onImportClip={onImportClip}
-          onOpenFinals={() => setLibraryTab('finals')}
-        />
-      ) : (
-        <FinalsStoryboard finals={finals} assets={assets} onImportClip={onImportClip} />
-      )}
-    </div>}
+    {view === 'library' && <QuyouliProfile
+      persona={persona}
+      assets={assets}
+      richPersona={richPersona}
+      voice={voice}
+      onVoice={onVoice}
+      onImportClip={onImportClip}
+    />}
     {view === 'voices' && <section><h3 className="text-base font-semibold">声音试听</h3>
       <p className="my-2 text-muted-foreground">{assets.voice_style}。选择音色只影响新批次。</p>
       {assets.voices.map(v => <div key={v.id} className="flex flex-wrap items-center gap-3 border-b py-3">
@@ -91,7 +51,7 @@ export function AssetLibrary({
     </section>}
     {view === 'actions' && <section><h3 className="mb-3 text-base font-semibold">标志动作</h3>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{assets.actions.map(a => <figure key={a.id}>
-        <video className="aspect-[3/4] w-full rounded-lg object-cover" src={a.url} controls playsInline muted preload="metadata" aria-label={a.label} />
+        <video className="aspect-[3/4] w-full rounded-lg object-cover" src={a.url} poster={a.poster} controls playsInline muted preload="metadata" aria-label={a.label} />
         <figcaption className="mt-1.5">{a.label}</figcaption>
       </figure>)}</div>
     </section>}

@@ -38,6 +38,21 @@ class BoardRequest(BaseModel):
 
 def library(root: Path) -> dict[str, Any]:
     persona = load_persona(root)
+    actions = []
+    for action in load_action_library(root=root):
+        video_path = Path(action['path'])
+        if not (root / video_path).is_file():
+            continue
+        item = {
+            'id': action['id'],
+            'label': action['label'],
+            'url': '/files/' + action['path'],
+            'keywords': action['keywords'],
+        }
+        poster_path = video_path.with_name(f"{video_path.stem}_poster.jpg")
+        if (root / poster_path).is_file():
+            item['poster'] = '/files/' + poster_path.as_posix()
+        actions.append(item)
     return {
         'signature': persona['appearance']['signature_elements'],
         'traits': persona['personality']['traits'],
@@ -45,8 +60,7 @@ def library(root: Path) -> dict[str, Any]:
         'voices': [{'id': key, 'url': f'/files/assets/avatar/voice_auditions/audition_{key}.mp3'}
                    for key in load_runtime(root)['tts']['minimax_speech']['voice_presets']
                    if (root / f'assets/avatar/voice_auditions/audition_{key}.mp3').is_file()],
-        'actions': [{'id': a['id'], 'label': a['label'], 'url': '/files/' + a['path'], 'keywords': a['keywords']}
-                    for a in load_action_library(root=root) if (root / a['path']).is_file()],
+        'actions': actions,
         'scenes': [{'id': s['id'], 'label': s['title'], 'url': '/files/' + s['media'],
                     'keywords': s.get('keywords', []), 'description': s['subtitle'],
                     'category': s.get('category', ''), 'region': s.get('region', ''),

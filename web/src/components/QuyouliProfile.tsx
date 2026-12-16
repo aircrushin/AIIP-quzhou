@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Clapperboard, Copy, Film, Mic, Palette, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
+import { Check, Clapperboard, Copy, Mic, Palette, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ChatState } from '@/lib/chat';
@@ -14,7 +14,6 @@ interface QuyouliProfileProps {
   voice?: string;
   onVoice?: (id: string) => void;
   onImportClip?: (seed: ChatState) => void;
-  onOpenFinals?: () => void;
 }
 
 const VOICE_LABELS: Record<string, string> = {
@@ -38,7 +37,6 @@ export function QuyouliProfile({
   voice,
   onVoice,
   onImportClip,
-  onOpenFinals,
 }: QuyouliProfileProps) {
   const detail = resolveRichPersona(richPersona, persona, assets);
   const [portraitMode, setPortraitMode] = useState<'real' | 'illustrated'>('real');
@@ -150,24 +148,12 @@ export function QuyouliProfile({
               </div>
 
               {/* Action buttons */}
-              {(onImportClip || onOpenFinals) && (
+              {onImportClip && (
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {onOpenFinals && (
-                    <Button
-                      size="sm"
-                      className="bg-[#1C3D3A] text-[#F7F3EA] hover:bg-[#1C3D3A]/90 dark:bg-[#2A5954] dark:hover:bg-[#2A5954]/90"
-                      onClick={onOpenFinals}
-                    >
-                      <Film className="size-4" />
-                      进入决赛主片《这一手，你先》
-                    </Button>
-                  )}
-                  {onImportClip && (
-                    <Button size="sm" variant="outline" onClick={handleIntroClip}>
-                      <Clapperboard className="size-4" />
-                      一键开拍 15 秒形象名片
-                    </Button>
-                  )}
+                  <Button size="sm" variant="outline" onClick={handleIntroClip}>
+                    <Clapperboard className="size-4" />
+                    一键开拍 15 秒形象名片
+                  </Button>
                 </div>
               )}
             </div>

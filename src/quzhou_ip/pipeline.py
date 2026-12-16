@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from quzhou_ip.engines.visual_renderer import (
     render_platform_cover,
     render_video_hud_overlay,
 )
+from quzhou_ip.engines.xhs_carousel import render_xhs_carousel
 from quzhou_ip.models import AvatarRenderResult, CampaignPack, VoiceSynthesisResult
 from quzhou_ip.publishers.manifest import export_publish_bundles
 
@@ -35,6 +37,7 @@ def _render_dashboard_html(
     campaign_dir: Path,
     renders: dict[str, AvatarRenderResult],
     covers: dict[str, Path],
+    carousels: dict[str, list[Path]] | None = None,
     root: Path = PROJECT_ROOT,
 ) -> Path:
     tpl_dir = root / "src" / "quzhou_ip" / "templates"
@@ -47,11 +50,15 @@ def _render_dashboard_html(
     for key, script in pack.scripts.items():
         render = renders.get(key)
         cover = covers.get(key)
+        carousel_paths = (carousels or {}).get(key) or []
         items.append(
             {
                 "script": script,
                 "cover_rel": cover.relative_to(campaign_dir).as_posix() if cover and cover.exists() else "",
                 "video_rel": render.video_path.relative_to(campaign_dir).as_posix() if render and render.video_path.exists() else "",
+                "carousel_rels": [
+                    p.relative_to(campaign_dir).as_posix() for p in carousel_paths if p.exists()
+                ],
                 "mode_note": render.mode_note if render else "图文/长文渠道（无需口播视频）",
                 "duration_sec": round(render.duration_sec, 1) if render else 0,
                 "provider": render.provider if render else "text_card",
@@ -176,6 +183,7 @@ def run_campaign(
         render_avatar_portrait(portrait_path, edge_browser_path=edge_browser)
 
     covers: dict[str, Path] = {}
+    carousels: dict[str, list[Path]] = {}
     renders: dict[str, AvatarRenderResult] = {}
 
     chosen_avatar = avatar_provider or default_avatar_provider(avatar_cfg)
@@ -197,6 +205,16 @@ def run_campaign(
             custom_portrait=custom_portrait,
         )
         covers[key] = cover_path
+        if key == "xiaohongshu":
+            carousel_res = render_xhs_carousel(
+                pack=pack,
+                script=script,
+                output_dir=plat_dir / "carousel",
+                edge_browser_path=edge_browser,
+                portrait_path=portrait_path,
+                root=root,
+            )
+            carousels[key] = [Path(s["path"]) for s in carousel_res["slides"]]
 
         if skip_video or key not in default_video_targets or key == "wechat_mp":
             continue
@@ -247,8 +265,8 @@ def run_campaign(
             base_video_path=base_video_path,
         )
 
-    manifest_path = export_publish_bundles(pack, campaign_dir, renders, covers)
-    dashboard_path = _render_dashboard_html(pack, campaign_dir, renders, covers, root=root)
+    manifest_path = export_publish_bundles(pack, campaign_dir, renders, covers, carousels=carousels)
+    dashboard_path = _render_dashboard_html(pack, campaign_dir, renders, covers, carousels=carousels, root=root)
 
     return {
         "campaign_id": pack.campaign_id,
@@ -259,6 +277,7 @@ def run_campaign(
         "portrait_png": str(portrait_path),
         "videos": {k: str(v.video_path) for k, v in renders.items()},
         "covers": {k: str(v) for k, v in covers.items()},
+        "carousels": {k: [str(p) for p in paths] for k, paths in carousels.items()},
     }
 
 
@@ -332,6 +351,7 @@ def recompose_campaign(
 
     selected = set(video_platforms) if video_platforms else None
     covers: dict[str, Path] = {}
+    carousels: dict[str, list[Path]] = {}
     renders: dict[str, AvatarRenderResult] = {}
     base_video_path = resolve_base_video_path(avatar_cfg, root=root) if redrive_avatar else None
     chosen_redrive_provider = avatar_provider or default_avatar_provider(avatar_cfg)
@@ -353,6 +373,23 @@ def recompose_campaign(
         if src_cover.exists():
             shutil.copy2(src_cover, dst_cover)
             covers[key] = dst_cover
+
+        src_carousel = src_plat / "carousel"
+        dst_carousel = dst_plat / "carousel"
+        if src_carousel.is_dir() and any(src_carousel.glob("slide_*.png")):
+            shutil.copytree(src_carousel, dst_carousel, dirs_exist_ok=True)
+            carousels[key] = sorted(dst_carousel.glob("slide_*.png"))
+        elif key == "xiaohongshu":
+            portrait_path = resolve_portrait_path(avatar_cfg, root=root)
+            carousel_res = render_xhs_carousel(
+                pack=new_pack,
+                script=script,
+                output_dir=dst_carousel,
+                edge_browser_path=edge_browser,
+                portrait_path=portrait_path,
+                root=root,
+            )
+            carousels[key] = [Path(s["path"]) for s in carousel_res["slides"]]
 
         if key == "wechat_mp" or (selected is not None and key not in selected):
             continue
@@ -459,8 +496,8 @@ def recompose_campaign(
             },
         )
 
-    manifest_path = export_publish_bundles(new_pack, dst_dir, renders, covers)
-    dashboard_path = _render_dashboard_html(new_pack, dst_dir, renders, covers, root=root)
+    manifest_path = export_publish_bundles(new_pack, dst_dir, renders, covers, carousels=carousels)
+    dashboard_path = _render_dashboard_html(new_pack, dst_dir, renders, covers, carousels=carousels, root=root)
 
     return {
         "campaign_id": new_pack.campaign_id,
@@ -470,6 +507,7 @@ def recompose_campaign(
         "dashboard_html": str(dashboard_path),
         "videos": {k: str(v.video_path) for k, v in renders.items()},
         "covers": {k: str(v) for k, v in covers.items()},
+        "carousels": {k: [str(p) for p in paths] for k, paths in carousels.items()},
         "director_summary": {
             k: {
                 "broll_count": v.metadata.get("broll_count", 0),
@@ -480,6 +518,45 @@ def recompose_campaign(
             for k, v in renders.items()
         },
     }
+
+
+def generate_campaign_xhs_carousel(
+    campaign_id: str,
+    root: Path = PROJECT_ROOT,
+) -> dict[str, Any]:
+    """为已有作品批次零额度生成或重绘小红书 3:4 五图种草套图。"""
+    if not isinstance(campaign_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", campaign_id):
+        raise ValueError("作品批次编号无效。")
+    output_root = (root / "output").resolve()
+    campaign_dir = (output_root / campaign_id).resolve()
+    if not campaign_dir.is_relative_to(output_root) or campaign_dir == output_root:
+        raise ValueError("作品路径无效。")
+    pack_path = campaign_dir / "campaign_pack.json"
+    if not pack_path.is_file():
+        raise FileNotFoundError("未找到该作品批次的文稿数据。")
+
+    pack = CampaignPack.model_validate_json(pack_path.read_text(encoding="utf-8"))
+    script = pack.scripts.get("xiaohongshu")
+    if script is None:
+        raise ValueError("该作品未包含小红书稿件，请先生成六端或小红书批次。")
+
+    runtime = load_runtime(root=root)
+    video_cfg = runtime.get("video", {})
+    avatar_cfg = runtime.get("avatar", {})
+    edge_browser = video_cfg.get(
+        "edge_browser_path",
+        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    )
+    portrait_path = resolve_portrait_path(avatar_cfg, root=root)
+    carousel_dir = campaign_dir / "media" / "xiaohongshu" / "carousel"
+    return render_xhs_carousel(
+        pack=pack,
+        script=script,
+        output_dir=carousel_dir,
+        edge_browser_path=edge_browser,
+        portrait_path=portrait_path,
+        root=root,
+    )
 
 
 def push_to_livetalking(text: str, root: Path = PROJECT_ROOT) -> dict[str, Any]:
