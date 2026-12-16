@@ -15,6 +15,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
   const [regionEdit, setRegionEdit] = useState<ProviderStatus['region']>();
   const [minimax, setMinimax] = useState('');
   const [sync, setSync] = useState('');
+  const [anam, setAnam] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -30,6 +31,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
       onSaved(await providerSettings(token, update));
       if ('minimax_key' in update) setMinimax('');
       if ('sync_key' in update) setSync('');
+      if ('anam_key' in update) setAnam('');
       if ('region' in update) setRegionEdit(undefined);
       setMessage('已更新本机 API 设置。');
     } catch (e) {
@@ -41,12 +43,13 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
 
   return <form className="space-y-3 border-y py-4" onSubmit={e => {
     e.preventDefault();
-    if (!status || busy || requiresNewKey || (!minimax.trim() && !sync.trim() && !regionChanged)) return;
+    if (!status || busy || requiresNewKey || (!minimax.trim() && !sync.trim() && !anam.trim() && !regionChanged)) return;
     void save({ ...(regionChanged && { region }),
-      ...(minimax.trim() && { minimax_key: minimax.trim() }), ...(sync.trim() && { sync_key: sync.trim() }) });
+      ...(minimax.trim() && { minimax_key: minimax.trim() }), ...(sync.trim() && { sync_key: sync.trim() }),
+      ...(anam.trim() && { anam_key: anam.trim() }) });
   }}>
     <h3 className="text-sm font-semibold">云端媒体 API</h3>
-    <p className="text-xs leading-5 text-muted-foreground">密钥保存在此电脑的当前用户下，刷新或重启后仍可用。MiniMax 配音和海螺视频共用一个 Key，Sync 口型按需配置。</p>
+    <p className="text-xs leading-5 text-muted-foreground">密钥保存在此电脑的当前用户下，刷新或重启后仍可用。MiniMax 配音和海螺视频共用一个 Key，Sync 口型按需配置，Anam 只用于实时互动。</p>
     {error && !status && <p role="alert" className="text-xs text-foreground">{error}</p>}
     <fieldset disabled={!status || busy} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -77,8 +80,18 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
         {status?.sync && <Button type="button" size="sm" variant="ghost"
           onClick={() => void save({ sync_key: null })}>清除 Sync 密钥</Button>}
       </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-xs" htmlFor="saved-anam-key">Anam API Key（实时互动）</Label>
+          <span className="text-xs text-muted-foreground">{status?.anam ? '已保存' : '未配置'}</span>
+        </div>
+        <Input id="saved-anam-key" type="password" size="sm" autoComplete="new-password" maxLength={2048}
+          value={anam} onChange={e => setAnam(e.target.value)} placeholder={status?.anam ? '留空保留；填写可替换' : '粘贴 Anam 密钥'} />
+        {status?.anam && <Button type="button" size="sm" variant="ghost"
+          onClick={() => void save({ anam_key: null })}>清除 Anam 密钥</Button>}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={requiresNewKey || (!minimax.trim() && !sync.trim() && !regionChanged)}>
+        <Button type="submit" size="sm" disabled={requiresNewKey || (!minimax.trim() && !sync.trim() && !anam.trim() && !regionChanged)}>
           {busy ? '保存中…' : '保存到本机'}
         </Button>
         {!status && !error && <p role="status" className="text-xs text-muted-foreground">正在读取设置…</p>}

@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "quyouli-studio",
+      "runtimeExecutable": "./.venv/bin/quzhou-ip",
+      "runtimeArgs": ["studio", "--host", "127.0.0.1", "--port", "8765"],
+      "port": 8765,
+      "url": "http://127.0.0.1:8765"
+    },
+    {
+      "name": "quyouli-local-check",
+      "runtimeExecutable": "./.venv/bin/quzhou-ip",
+      "runtimeArgs": ["studio", "--host", "127.0.0.1", "--port", "18765"],
+      "port": 18765,
+      "url": "http://127.0.0.1:18765"
+    },
+    {
+      "name": "quyouli-review-18767",
+      "runtimeExecutable": "./.venv/bin/quzhou-ip",
+      "runtimeArgs": ["studio", "--host", "127.0.0.1", "--port", "18767"],
+      "port": 18767,
+      "url": "http://127.0.0.1:18767"
+    },
+    {
+      "name": "quzhou-curves-review",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "18769", "--bind", "127.0.0.1", "--directory", "film/quzhou-curves"],
+      "port": 18769
+    }
+  ]
+}

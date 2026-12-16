@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from quzhou_ip.config_loader import PROJECT_ROOT
 from quzhou_ip.models import AvatarRenderResult, CampaignPack
 
 
@@ -86,3 +89,41 @@ def export_publish_bundles(
     manifest_path = publish_dir / "publish_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest_path
+
+
+def render_dashboard_html(
+    pack: CampaignPack,
+    campaign_dir: Path,
+    renders: dict[str, AvatarRenderResult],
+    covers: dict[str, Path],
+    carousels: dict[str, list[Path]] | None = None,
+    root: Path = PROJECT_ROOT,
+) -> Path:
+    tpl_dir = root / "src" / "quzhou_ip" / "templates"
+    env = Environment(
+        loader=FileSystemLoader(str(tpl_dir)),
+        autoescape=select_autoescape(["html", "html.j2"]),
+    )
+    tpl = env.get_template("dashboard.html.j2")
+    items = []
+    for key, script in pack.scripts.items():
+        render = renders.get(key)
+        cover = covers.get(key)
+        carousel_paths = (carousels or {}).get(key) or []
+        items.append(
+            {
+                "script": script,
+                "cover_rel": cover.relative_to(campaign_dir).as_posix() if cover and cover.exists() else "",
+                "video_rel": render.video_path.relative_to(campaign_dir).as_posix() if render and render.video_path.exists() else "",
+                "carousel_rels": [
+                    p.relative_to(campaign_dir).as_posix() for p in carousel_paths if p.exists()
+                ],
+                "mode_note": render.mode_note if render else "图文/长文渠道（无需口播视频）",
+                "duration_sec": round(render.duration_sec, 1) if render else 0,
+                "provider": render.provider if render else "text_card",
+            }
+        )
+    html_text = tpl.render(pack=pack, items=items)
+    dashboard_path = campaign_dir / "campaign_dashboard.html"
+    dashboard_path.write_text(html_text, encoding="utf-8")
+    return dashboard_path

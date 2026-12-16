@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from quzhou_ip.asset_catalog import load_carousel_slides  # noqa: F401
 from quzhou_ip.config_loader import (  # noqa: E501
     PROJECT_ROOT,
     load_broll_library,
@@ -1640,50 +1641,3 @@ def render_xhs_carousel(
         "slides": slides,
     }
 
-
-def load_carousel_slides(carousel_dir: Path) -> list[dict[str, Any]]:
-    """读取已生成的小红书套图列表（优先 manifest，兼容按文件名回退）。"""
-    if not carousel_dir.is_dir():
-        return []
-    manifest_path = carousel_dir / "carousel_manifest.json"
-    slides: list[dict[str, Any]] = []
-    if manifest_path.is_file():
-        try:
-            data = json.loads(manifest_path.read_text(encoding="utf-8"))
-            for item in data.get("slides") or []:
-                filename = str(item.get("filename", "")).strip()
-                if not filename or "/" in filename or "\\" in filename or ".." in filename:
-                    continue
-                file_path = carousel_dir / filename
-                if not file_path.is_file():
-                    continue
-                slides.append(
-                    {
-                        "index": int(item.get("index", len(slides) + 1)),
-                        "role": str(item.get("role", "")),
-                        "label": str(item.get("label", f"第 {len(slides) + 1} 图")),
-                        "title": str(item.get("title", "")),
-                        "filename": filename,
-                        "file_path": file_path,
-                        "scene_ids": list(item.get("scene_ids") or []),
-                    }
-                )
-        except Exception:
-            slides = []
-    if slides:
-        slides.sort(key=lambda item: item["index"])
-        return slides
-
-    for idx, png in enumerate(sorted(carousel_dir.glob("slide_*.png")), start=1):
-        slides.append(
-            {
-                "index": idx,
-                "role": "slide",
-                "label": f"第 {idx} 图",
-                "title": png.stem,
-                "filename": png.name,
-                "file_path": png,
-                "scene_ids": [],
-            }
-        )
-    return slides

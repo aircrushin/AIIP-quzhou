@@ -115,8 +115,67 @@ export const checkPlanners = (token: string) => chatRequest<Connections>('status
 export const fetchPlannerModels = (token: string) => chatRequest<AgentModelCatalog>('models', {}, token);
 export const previewShots = (payload: ReturnType<typeof planPayload>, token: string) => chatRequest<ModelPreview>('preview', payload, token);
 export const planShots = (payload: ReturnType<typeof planPayload>, token: string, reviewed?: string) => chatRequest<Reply>('plan', payload, token, reviewed);
-export type ProviderStatus = { region: 'cn' | 'global'; minimax: boolean; sync: boolean };
-export type ProviderUpdate = { region?: ProviderStatus['region']; minimax_key?: string | null; sync_key?: string | null };
+export type ProviderStatus = { region: 'cn' | 'global'; minimax: boolean; sync: boolean; anam?: boolean };
+export type ProviderUpdate = {
+  region?: ProviderStatus['region'];
+  minimax_key?: string | null;
+  sync_key?: string | null;
+  anam_key?: string | null;
+};
+
+export type AnamAvatar = {
+  id: string;
+  display_name: string;
+  variant_name: string;
+  image_url: string;
+  is_custom: boolean;
+};
+export type AnamVoice = {
+  id: string;
+  display_name: string;
+  gender: string;
+  country: string;
+  provider: string;
+  description: string;
+  is_chinese: boolean;
+};
+export type AnamLlm = { id: string; display_name: string; model_name: string; format: string };
+export type AnamPortrait = { id: 'realistic' | 'virtual_3d'; label: string; display_name: string; path: string };
+export type AnamConfig = {
+  configured: boolean;
+  default_system_prompt: string;
+  portraits: AnamPortrait[];
+  avatars: AnamAvatar[];
+  voices: AnamVoice[];
+  llms: AnamLlm[];
+  defaults: { avatar_id: string; voice_id: string; llm_id: string };
+};
+export type AnamSession = {
+  session_token: string;
+  avatar_id: string;
+  voice_id: string;
+  llm_id: string;
+  max_session_length_seconds: number;
+};
+
+function anamRequest<T>(action: 'anam-config' | 'anam-avatar' | 'anam-session', token: string, payload: object) {
+  return requestJson<T>(`/local/chat/${action}`, {
+    method: 'POST',
+    redirect: 'error',
+    mode: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(action === 'anam-avatar' ? 70_000 : 30_000),
+  });
+}
+
+export const fetchAnamConfig = (token: string) => anamRequest<AnamConfig>('anam-config', token, {});
+export const createAnamAvatar = (token: string, style: AnamPortrait['id']) =>
+  anamRequest<AnamAvatar>('anam-avatar', token, { style });
+export const createAnamSession = (
+  token: string,
+  payload: { avatar_id: string; voice_id: string; llm_id: string; system_prompt: string; max_session_length_seconds?: number },
+) => anamRequest<AnamSession>('anam-session', token, payload);
 
 export const providerSettings = (token: string, update: ProviderUpdate = {}) =>
   requestJson<ProviderStatus>('/local/chat/provider-settings', {

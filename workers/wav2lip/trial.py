@@ -21,8 +21,9 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 WORK = HERE / 'scratch'
 OUT = HERE / 'results'
-FILM = HERE.parent
-VIDEO = FILM.parent / 'assets/avatar/actions/action_idle_25fps.mp4'
+ROOT = HERE.parents[1]
+FILM = ROOT / 'film/quyouli-film'
+VIDEO = ROOT / 'assets/avatar/actions/action_idle_25fps.mp4'
 LINE = FILM / 'package/02_音轨/逐句试配/10_小礼.wav'
 SOUND = WORK / 'line.wav'
 MODELS = {'wav': 'wav2lip_gan_96', 'ed': 'edtalk_256'}

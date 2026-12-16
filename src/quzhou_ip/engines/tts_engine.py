@@ -13,8 +13,9 @@ import edge_tts
 import httpx
 
 from quzhou_ip.config_loader import PROJECT_ROOT
+from quzhou_ip.engines.media_probe import ffprobe_duration as _ffprobe_duration
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.models import VoiceSynthesisResult
-from quzhou_ip.studio_ai import ServiceError
 
 
 def _resolve_audio_path(raw_path: str | Path) -> Path:
@@ -22,23 +23,11 @@ def _resolve_audio_path(raw_path: str | Path) -> Path:
     return path if path.is_absolute() else (PROJECT_ROOT / path)
 
 
-def _ffprobe_duration(media_path: Path) -> float:
-    cmd = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        str(media_path),
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
-    return float(proc.stdout.strip())
-
-
-def _convert_to_wav_16k(input_audio: Path, output_wav: Path) -> None:
+def convert_to_wav_16k(input_audio: Path, output_wav: Path) -> None:
     _convert_to_pcm(input_audio, output_wav, 16000)
+
+
+_convert_to_wav_16k = convert_to_wav_16k
 
 
 def _convert_to_pcm(input_audio: Path, output_wav: Path, rate: int) -> None:
@@ -58,12 +47,15 @@ def _convert_to_pcm(input_audio: Path, output_wav: Path, rate: int) -> None:
     subprocess.run(cmd, capture_output=True, text=True, check=True)
 
 
-def _format_srt_ts(seconds: float) -> str:
+def format_srt_ts(seconds: float) -> str:
     millis = max(0, int(round(seconds * 1000)))
     hours, rem = divmod(millis, 3_600_000)
     minutes, rem = divmod(rem, 60_000)
     secs, ms = divmod(rem, 1000)
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{ms:03d}"
+
+
+_format_srt_ts = format_srt_ts
 
 
 def split_chinese_clauses(text: str, max_chars: int = 16) -> list[str]:

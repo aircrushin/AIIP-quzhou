@@ -1,6 +1,6 @@
 """Two real-time 3-second comparisons built from the five decoded trial clips.
 
-Run with python3 -IB quyouli-film/lipsync-test/compare.py after finish_trial.py.
+Run with python3 -IB workers/wav2lip/compare.py after finish_trial.py.
 """
 from pathlib import Path
 import hashlib

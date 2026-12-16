@@ -8,6 +8,7 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 import { CampaignHistory, GenerationOptions, JobStatus } from '@/components/ControlSidebar';
 import { AssetLibrary, Storyboard } from '@/components/Storyboard';
 import { FinalsStoryboard } from '@/components/FinalsStoryboard';
+import { AnamLiveStage } from '@/components/AnamLiveStage';
 import { LiveSlicer } from '@/components/LiveSlicer';
 import { ReviewStage } from '@/components/ReviewStage';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -409,6 +410,14 @@ export default function App() {
                 onGenerate={() => void handleGenerate(draft)} isJobRunning={isJobRunning}
               />} />
             </Activity>
+            {view === 'anam' && (
+              <AnamLiveStage
+                token={settings.token.trim()}
+                portraitUrl={overview.persona.portrait_url}
+                keySaved={Boolean(savedProviders?.anam)}
+                onOpenSettings={() => { window.location.hash = 'settings'; }}
+              />
+            )}
             {view === 'live' && (
               <LiveSlicer token={settings.token.trim()} onSelectCampaign={openCampaign} />
             )}

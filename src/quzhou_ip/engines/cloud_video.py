@@ -7,13 +7,16 @@ import io
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import httpx
 from PIL import Image
 
-from quzhou_ip.studio_ai import ServiceError, StudioAI
+from quzhou_ip.errors import ServiceError
+
+if TYPE_CHECKING:
+    from quzhou_ip.studio_ai import StudioAI
 
 KLING = 'https://api-beijing.klingai.com/v1/videos/image2video'
 ARK = 'https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks'

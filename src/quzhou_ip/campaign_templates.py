@@ -3,8 +3,8 @@ with strict no-hallucination boundaries for custom briefs.
 """
 from typing import Any
 
-from .campaign_angles import ANGLES, CUSTOM_DETAILS, Angle
-from .models import PlatformScript, TopicInfo
+from quzhou_ip.campaign_angles import ANGLES, CUSTOM_DETAILS, Angle
+from quzhou_ip.models import PlatformScript, TopicInfo
 
 
 VIDEO_CHANNELS = {"douyin", "xiaohongshu", "shipinhao", "bilibili"}

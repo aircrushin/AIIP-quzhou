@@ -2,27 +2,21 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from quzhou_ip.config_loader import load_action_library, load_broll_library, load_persona, load_runtime
+from quzhou_ip.asset_catalog import ShotEdit, library, read_board, split_lines
+from quzhou_ip.config_loader import load_runtime
 from quzhou_ip.engines.avatar_engines import compose_platform_video
 from quzhou_ip.engines.director import BrollInsert, DirectorPlan
 from quzhou_ip.engines.tts_engine import build_proportional_srt, synthesize_voice
-from quzhou_ip.studio_ai import ServiceError, StudioAI
-
-
-class ShotEdit(BaseModel):
-    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    text: str = Field(min_length=1, max_length=60)
-    action: str
-    scene: str
+from quzhou_ip.errors import ServiceError
+from quzhou_ip.studio_ai import StudioAI
 
 
 class BoardRequest(BaseModel):
@@ -34,82 +28,6 @@ class BoardRequest(BaseModel):
     index: int = Field(default=0, ge=0)
     edit: ShotEdit | None = None
     ai: StudioAI | None = None
-
-
-def library(root: Path) -> dict[str, Any]:
-    persona = load_persona(root)
-    actions = []
-    for action in load_action_library(root=root):
-        video_path = Path(action['path'])
-        if not (root / video_path).is_file():
-            continue
-        item = {
-            'id': action['id'],
-            'label': action['label'],
-            'url': '/files/' + action['path'],
-            'keywords': action['keywords'],
-        }
-        poster_path = video_path.with_name(f"{video_path.stem}_poster.jpg")
-        if (root / poster_path).is_file():
-            item['poster'] = '/files/' + poster_path.as_posix()
-        actions.append(item)
-    return {
-        'signature': persona['appearance']['signature_elements'],
-        'traits': persona['personality']['traits'],
-        'voice_style': persona['voice']['style'],
-        'voices': [{'id': key, 'url': f'/files/assets/avatar/voice_auditions/audition_{key}.mp3'}
-                   for key in load_runtime(root)['tts']['minimax_speech']['voice_presets']
-                   if (root / f'assets/avatar/voice_auditions/audition_{key}.mp3').is_file()],
-        'actions': actions,
-        'scenes': [{'id': s['id'], 'label': s['title'], 'url': '/files/' + s['media'],
-                    'keywords': s.get('keywords', []), 'description': s['subtitle'],
-                    'category': s.get('category', ''), 'region': s.get('region', ''),
-                    'badge': s.get('badge', '')}
-                   for s in load_broll_library(root=root) if (root / s['media']).is_file()],
-    }
-
-
-def split_lines(text: str) -> list[str]:
-    # Keep punctuation and all of the original dialogue, including long unbroken sentences.
-    lines: list[str] = []
-    for part in re.split(r'(?<=[。！？；!?\n])', text.strip()):
-        while len(part) > 40:
-            cut = max(part.rfind(c, 14, 40) for c in '，、,：') + 1 or 40
-            lines.append(part[:cut])
-            part = part[cut:]
-        if not part:
-            continue
-        if lines and len(lines[-1]) + len(part) <= 26:
-            lines[-1] += part
-        else:
-            lines.append(part)
-    return lines
-
-
-def read_board(directory: Path, script: dict, assets: dict, voice: str) -> dict | None:
-    path = directory / 'board.json'
-    if path.is_file():
-        return json.loads(path.read_text(encoding='utf-8'))
-    lines = split_lines(script.get('spoken_script', ''))
-    if not lines or not assets['actions'] or not assets['scenes']:
-        return None
-
-    def match(items: list[dict], text: str, fallback: str) -> str:
-        def score(item: dict) -> int:
-            return sum(len(word) for word in item['keywords'] if word in text)
-        best = max(items, key=score)
-        return best['id'] if score(best) else fallback
-
-    actions, scenes = assets['actions'], assets['scenes']
-    scene = match(scenes, script['title'] + script['spoken_script'], scenes[0]['id'])
-    shots = []
-    for i, text in enumerate(lines):
-        scene = match(scenes, text, scene)
-        action = match(actions, text, actions[min(1, len(actions)-1)]['id'])
-        if i in (0, len(lines) - 1):
-            action = actions[0]['id']
-        shots.append(dict(text=text, action=action, scene=scene, locked=False, clip='', mode=''))
-    return dict(revision=0, shots=shots, voice=voice, movie='')
 
 
 def _ffmpeg(*args: str, cwd: Path) -> None:

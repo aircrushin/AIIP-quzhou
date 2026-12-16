@@ -9,12 +9,9 @@ import httpx
 from pydantic import BaseModel, Field, ConfigDict, SecretStr, ValidationError
 
 from quzhou_ip.copy_catalog import PINNED, catalog, public_destination
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.marketing import marketing_brief
 from quzhou_ip.models import CampaignPack
-
-
-class ServiceError(RuntimeError):
-    """Only safe, static messages may be exposed through the public job endpoint."""
 
 
 class StudioAI(BaseModel):

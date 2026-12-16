@@ -15,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, f
 from quzhou_ip import harness_history, local_harness, studio_skills
 from quzhou_ip.config_loader import load_platforms
 from quzhou_ip.marketing import marketing_brief, video_bookends
-from quzhou_ip.storyboard import ShotEdit, library, split_lines
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.asset_catalog import ShotEdit, library, split_lines
+from quzhou_ip.errors import ServiceError
 
 VideoPlatform = Literal['douyin', 'xiaohongshu', 'shipinhao', 'bilibili', 'weibo']
 

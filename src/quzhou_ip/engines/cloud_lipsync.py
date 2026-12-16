@@ -7,8 +7,8 @@ from urllib.parse import quote
 import httpx
 from pydantic import SecretStr
 
-from quzhou_ip.engines.tts_engine import _ffprobe_duration
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.engines.media_probe import ffprobe_duration as _ffprobe_duration
+from quzhou_ip.errors import ServiceError
 
 ENDPOINT = 'https://api.sync.so/v2/generate'
 

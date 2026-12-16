@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, field_validator
 
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 
 class ProviderSettings(BaseModel):
@@ -19,8 +19,9 @@ class ProviderSettings(BaseModel):
     region: Literal['cn', 'global'] = 'cn'
     minimax_key: SecretStr | None = None
     sync_key: SecretStr | None = None
+    anam_key: SecretStr | None = None
 
-    @field_validator('minimax_key', 'sync_key')
+    @field_validator('minimax_key', 'sync_key', 'anam_key')
     @classmethod
     def validate_key(cls, key: SecretStr | None) -> SecretStr | None:
         if key is not None:
@@ -30,7 +31,8 @@ class ProviderSettings(BaseModel):
         return key
 
     def status(self) -> dict:
-        return {'region': self.region, 'minimax': bool(self.minimax_key), 'sync': bool(self.sync_key)}
+        return {'region': self.region, 'minimax': bool(self.minimax_key), 'sync': bool(self.sync_key),
+                'anam': bool(self.anam_key)}
 
 
 class ProviderSettingsStore:
@@ -68,7 +70,8 @@ class ProviderSettingsStore:
                     tmp = Path(file.name)
                     json.dump({'region': current.region, **{
                         field: key.get_secret_value() if key else None
-                        for field, key in [('minimax_key', current.minimax_key), ('sync_key', current.sync_key)]
+                        for field, key in [('minimax_key', current.minimax_key), ('sync_key', current.sync_key),
+                                           ('anam_key', current.anam_key)]
                     }}, file)
                 tmp.replace(self.path)
             except OSError:
@@ -101,3 +104,21 @@ class ProviderSettingsStore:
         if not saved.minimax_key:
             return payload
         return {**payload, 'ai': {**ai, 'minimax_key': saved.minimax_key.get_secret_value(), 'region': saved.region}}
+
+    def get_anam_key(self) -> SecretStr | None:
+        saved = self.load().anam_key
+        if saved:
+            return saved
+        env_key = os.environ.get('ANAM_API_KEY', '').strip()
+        if not env_key:
+            return None
+        try:
+            return ProviderSettings.validate_key(SecretStr(env_key))
+        except ValueError:
+            return None
+
+    def require_anam_key(self) -> SecretStr:
+        key = self.get_anam_key()
+        if not key:
+            raise ServiceError('请先在设置里保存 Anam API Key。')
+        return key

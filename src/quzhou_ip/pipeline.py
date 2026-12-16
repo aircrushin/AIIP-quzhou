@@ -5,13 +5,11 @@ from datetime import datetime
 import json
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
-
+from quzhou_ip.asset_catalog import resolve_base_video_path, resolve_portrait_path
 from quzhou_ip.config_loader import PROJECT_ROOT, default_avatar_provider, load_persona, load_runtime
 from quzhou_ip.content_generator import generate_campaign_pack
 from quzhou_ip.engines.avatar_engines import (
@@ -19,9 +17,9 @@ from quzhou_ip.engines.avatar_engines import (
     compose_platform_video,
     get_avatar_engine,
 )
-from quzhou_ip.studio_ai import StudioAI
 from quzhou_ip.engines.cloud_video import PROVIDERS, generate_clip
-from quzhou_ip.engines.tts_engine import _convert_to_wav_16k, synthesize_voice
+from quzhou_ip.engines.media_probe import ffprobe_duration as _probe_media_duration
+from quzhou_ip.engines.tts_engine import convert_to_wav_16k, synthesize_voice
 from quzhou_ip.engines.visual_renderer import (
     render_avatar_portrait,
     render_platform_cover,
@@ -29,96 +27,11 @@ from quzhou_ip.engines.visual_renderer import (
 )
 from quzhou_ip.engines.xhs_carousel import render_xhs_carousel
 from quzhou_ip.models import AvatarRenderResult, CampaignPack, VoiceSynthesisResult
-from quzhou_ip.publishers.manifest import export_publish_bundles
-
-
-def _render_dashboard_html(
-    pack: CampaignPack,
-    campaign_dir: Path,
-    renders: dict[str, AvatarRenderResult],
-    covers: dict[str, Path],
-    carousels: dict[str, list[Path]] | None = None,
-    root: Path = PROJECT_ROOT,
-) -> Path:
-    tpl_dir = root / "src" / "quzhou_ip" / "templates"
-    env = Environment(
-        loader=FileSystemLoader(str(tpl_dir)),
-        autoescape=select_autoescape(["html", "html.j2"]),
-    )
-    tpl = env.get_template("dashboard.html.j2")
-    items = []
-    for key, script in pack.scripts.items():
-        render = renders.get(key)
-        cover = covers.get(key)
-        carousel_paths = (carousels or {}).get(key) or []
-        items.append(
-            {
-                "script": script,
-                "cover_rel": cover.relative_to(campaign_dir).as_posix() if cover and cover.exists() else "",
-                "video_rel": render.video_path.relative_to(campaign_dir).as_posix() if render and render.video_path.exists() else "",
-                "carousel_rels": [
-                    p.relative_to(campaign_dir).as_posix() for p in carousel_paths if p.exists()
-                ],
-                "mode_note": render.mode_note if render else "图文/长文渠道（无需口播视频）",
-                "duration_sec": round(render.duration_sec, 1) if render else 0,
-                "provider": render.provider if render else "text_card",
-            }
-        )
-    html_text = tpl.render(pack=pack, items=items)
-    dashboard_path = campaign_dir / "campaign_dashboard.html"
-    dashboard_path.write_text(html_text, encoding="utf-8")
-    return dashboard_path
-
-
-def resolve_portrait_path(
-    avatar_cfg: dict[str, Any],
-    avatar_style: str | None = None,
-    root: Path = PROJECT_ROOT,
-) -> Path | None:
-    portraits = avatar_cfg.get("portraits", {}) or {}
-    chosen_style = avatar_style or avatar_cfg.get("style", "realistic")
-    candidates: list[str] = []
-    if avatar_style and avatar_style in portraits:
-        candidates.append(str(portraits[avatar_style]))
-    custom_rel = str(avatar_cfg.get("custom_portrait", "")).strip()
-    if custom_rel:
-        candidates.append(custom_rel)
-    if chosen_style in portraits:
-        candidates.append(str(portraits[chosen_style]))
-    for rel in portraits.values():
-        candidates.append(str(rel))
-    for rel in candidates:
-        if not rel:
-            continue
-        path = Path(rel)
-        resolved = path if path.is_absolute() else (root / path)
-        if resolved.exists():
-            return resolved
-    return None
-
-
-def resolve_base_video_path(
-    avatar_cfg: dict[str, Any],
-    avatar_style: str | None = None,
-    root: Path = PROJECT_ROOT,
-) -> Path | None:
-    base_videos = avatar_cfg.get("base_videos", {}) or {}
-    chosen_style = avatar_style or avatar_cfg.get("style", "realistic")
-    if chosen_style in base_videos:
-        rel = str(base_videos[chosen_style] or "").strip()
-        if not rel:
-            return None
-        path = Path(rel)
-        resolved = path if path.is_absolute() else (root / path)
-        if resolved.exists():
-            return resolved
-    fallback_rel = str(avatar_cfg.get("base_video", "")).strip()
-    if fallback_rel:
-        path = Path(fallback_rel)
-        resolved = path if path.is_absolute() else (root / path)
-        if resolved.exists():
-            return resolved
-    return None
+from quzhou_ip.publishers.manifest import (
+    export_publish_bundles,
+    render_dashboard_html as _render_dashboard_html,
+)
+from quzhou_ip.studio_ai import StudioAI
 
 
 def run_campaign(
@@ -281,24 +194,6 @@ def run_campaign(
     }
 
 
-def _probe_media_duration(media_path: Path) -> float:
-    proc = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            str(media_path),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return float(proc.stdout.strip())
-
 
 def recompose_campaign(
     campaign_dir: str | Path,
@@ -428,7 +323,7 @@ def recompose_campaign(
             if src_wav.exists():
                 shutil.copy2(src_wav, dst_wav)
             else:
-                _convert_to_wav_16k(dst_audio, dst_wav)
+                convert_to_wav_16k(dst_audio, dst_wav)
             voice_obj = VoiceSynthesisResult(
                 provider="reused_voice",
                 voice_name="reused",

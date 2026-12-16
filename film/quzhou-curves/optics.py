@@ -60,7 +60,7 @@ def luma(im):
 
 
 def source(name):
-    path = HERE / 'duck.jpg' if name == 'duck' else HERE.parent / 'assets/broll' / (name + '.jpg')
+    path = HERE / 'duck.jpg' if name == 'duck' else HERE.parents[1] / 'assets/broll' / (name + '.jpg')
     im = cv.imread(str(path))
     if im is None:
         raise FileNotFoundError(path)
