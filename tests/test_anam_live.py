@@ -51,6 +51,7 @@ def test_fetch_catalog_prioritizes_quyouli_avatar_and_chinese_voice(monkeypatch:
                 return _FakeResponse(200, {
                     'data': [
                         {'id': 'stock-1', 'displayName': 'Cara', 'variantName': 'sofa', 'imageUrl': 'https://storage.googleapis.com/anam-public-assets/cara.jpg'},
+                        {'id': 'custom-3d', 'displayName': 'QuYouli 3D', 'variantName': '', 'imageUrl': 'https://cdn.example/qyl-3d.jpg'},
                         {'id': 'custom-qyl', 'displayName': 'QuYouli Realistic', 'variantName': '', 'imageUrl': 'https://cdn.example/qyl.jpg'},
                     ],
                     'meta': {'lastPage': 1, 'next': None},
@@ -76,6 +77,7 @@ def test_fetch_catalog_prioritizes_quyouli_avatar_and_chinese_voice(monkeypatch:
     assert catalog['defaults']['avatar_id'] == 'custom-qyl'
     assert catalog['defaults']['voice_id'] == anam_live.DEFAULT_VOICE_ID
     assert catalog['defaults']['llm_id'] == anam_live.DEFAULT_LLM_ID
+    assert [item['id'] for item in catalog['avatars'][:2]] == ['custom-qyl', 'custom-3d']
     assert catalog['avatars'][0]['is_custom'] is True
     assert catalog['voices'][0]['is_chinese'] is True
     assert len(calls) == 3
@@ -120,3 +122,47 @@ def test_create_session_token_sends_chinese_persona_and_clamps_duration(monkeypa
 def test_create_oneshot_avatar_rejects_unknown_style(tmp_path: Path):
     with pytest.raises(ServiceError, match='不支持的形象风格'):
         anam_live.create_oneshot_avatar(SecretStr('anam-secret'), tmp_path, style='../etc/passwd')
+
+
+def test_create_oneshot_avatar_compresses_oversized_portrait(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import os
+    from PIL import Image
+
+    image = tmp_path / 'assets/avatar/quyouli_virtual_3d.png'
+    image.parent.mkdir(parents=True)
+    Image.frombytes('RGB', (480, 480), os.urandom(480 * 480 * 3)).save(image, format='PNG')
+    original_size = image.stat().st_size
+    monkeypatch.setattr(anam_live, '_MAX_AVATAR_UPLOAD_BYTES', original_size - 1)
+    captured: dict = {}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url: str, headers=None, data=None, files=None):
+            name, handle, content_type = files['imageFile']
+            captured['name'] = name
+            captured['type'] = content_type
+            captured['size'] = len(handle.read())
+            captured['display'] = data['displayName']
+            return _FakeResponse(201, {
+                'id': 'id-3d',
+                'displayName': 'QuYouli 3D',
+                'imageUrl': 'https://cdn.example/3d.jpg',
+            })
+
+    monkeypatch.setattr(anam_live.httpx, 'Client', FakeClient)
+    result = anam_live.create_oneshot_avatar(SecretStr('anam-secret'), tmp_path, style='virtual_3d')
+    assert result['id'] == 'id-3d'
+    assert result['is_custom'] is True
+    assert captured['display'] == 'QuYouli 3D'
+    assert captured['type'] == 'image/jpeg'
+    assert captured['name'].endswith('.jpg')
+    assert captured['size'] <= original_size - 1
+    assert image.stat().st_size == original_size

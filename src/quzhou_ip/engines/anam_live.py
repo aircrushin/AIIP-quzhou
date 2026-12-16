@@ -1,10 +1,12 @@
 """Anam real-time interactive digital human integration (session tokens, catalog, one-shot avatars)."""
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import httpx
+from PIL import Image
 from pydantic import SecretStr
 import yaml
 
@@ -15,6 +17,8 @@ ANAM_API_BASE = 'https://api.anam.ai'
 DEFAULT_VOICE_ID = '2ce35b4d-74b2-4419-9082-85ba7953e56a'  # Amy, Mandarin female
 DEFAULT_LLM_ID = '9d8900ee-257d-4401-8817-ba9c835e9d36'    # Gemini Flash
 FALLBACK_LLM_ID = '0934d97d-0c3a-4f33-91b0-5e136a0ef466'   # GPT 4.1 Mini
+# Anam rejects avatar uploads at 5 MB. Stay under that, and keep the original asset untouched.
+_MAX_AVATAR_UPLOAD_BYTES = 4_500_000
 
 PORTRAIT_PRESETS: dict[str, dict[str, str]] = {
     'realistic': {
@@ -43,6 +47,51 @@ def _headers(api_key: SecretStr) -> dict[str, str]:
 def _is_custom_avatar(item: dict[str, Any]) -> bool:
     name = str(item.get('displayName') or '')
     return 'quyouli' in name.lower() or '衢有礼' in name
+
+
+def _avatar_sort_key(item: dict[str, Any]) -> tuple[int, int, int, str]:
+    name = item['display_name'].lower()
+    is_quyouli = 'quyouli' in name or '衢有礼' in item['display_name']
+    realistic = 'realistic' in name or '写实' in item['display_name']
+    return (
+        0 if is_quyouli else 1,
+        0 if item['is_custom'] else 1,
+        0 if is_quyouli and realistic else 1,
+        name,
+    )
+
+
+def _prepare_avatar_upload(image_path: Path) -> tuple[Path, str]:
+    """Return a file small enough for Anam. Oversized portraits become a temp JPEG."""
+    if image_path.stat().st_size <= _MAX_AVATAR_UPLOAD_BYTES:
+        return image_path, 'image/png'
+    with Image.open(image_path) as source:
+        rgb = source.convert('RGB')
+    handle = tempfile.NamedTemporaryFile(prefix='quyouli-avatar-', suffix='.jpg', delete=False)
+    tmp_path = Path(handle.name)
+    handle.close()
+    side = min(1600, max(rgb.size))
+    quality = 85
+    while True:
+        working = rgb
+        longest = max(working.size)
+        if longest > side:
+            scale = side / longest
+            working = working.resize(
+                (max(1, int(working.width * scale)), max(1, int(working.height * scale))),
+                Image.Resampling.LANCZOS,
+            )
+        working.save(tmp_path, format='JPEG', quality=quality, optimize=True)
+        if tmp_path.stat().st_size <= _MAX_AVATAR_UPLOAD_BYTES:
+            return tmp_path, 'image/jpeg'
+        if quality > 60:
+            quality -= 10
+            continue
+        next_side = int(side * 0.75)
+        if next_side < 720:
+            return tmp_path, 'image/jpeg'
+        side = next_side
+        quality = 80
 
 
 def _is_chinese_voice(item: dict[str, Any]) -> bool:
@@ -197,11 +246,7 @@ def fetch_catalog(api_key: SecretStr) -> dict[str, Any]:
         raise ServiceError('Anam 返回数据格式异常。') from None
 
     avatars = [_normalize_avatar(item) for item in raw_avatars if isinstance(item, dict) and item.get('id')]
-    avatars.sort(key=lambda item: (
-        0 if ('quyouli' in item['display_name'].lower() or '衢有礼' in item['display_name']) else 1,
-        0 if item['is_custom'] else 1,
-        item['display_name'].lower(),
-    ))
+    avatars.sort(key=_avatar_sort_key)
 
     raw_voices = voices_resp.json().get('data', [])
     voices = [_normalize_voice(item) for item in raw_voices if isinstance(item, dict) and item.get('id')]
@@ -246,30 +291,37 @@ def create_oneshot_avatar(api_key: SecretStr, root: Path, style: str = 'realisti
         raise ServiceError('本机缺少对应的衢有礼立绘素材文件。')
 
     headers = _headers(api_key)
+    upload_path, content_type = _prepare_avatar_upload(image_path)
     try:
-        with httpx.Client(timeout=60.0) as client, image_path.open('rb') as fh:
-            resp = client.post(
-                f'{ANAM_API_BASE}/v1/avatars',
-                headers=headers,
-                data={'displayName': preset['display_name']},
-                files={'imageFile': (image_path.name, fh, 'image/png')},
-            )
-            resp.raise_for_status()
-            data = resp.json()
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in (401, 403):
-            raise ServiceError('Anam API Key 无效或当前套餐不支持创建自定义形象。') from None
-        detail = ''
         try:
-            detail = str(exc.response.json().get('message') or '')
-        except ValueError:
+            with httpx.Client(timeout=60.0) as client, upload_path.open('rb') as fh:
+                resp = client.post(
+                    f'{ANAM_API_BASE}/v1/avatars',
+                    headers=headers,
+                    data={'displayName': preset['display_name']},
+                    files={'imageFile': (upload_path.name, fh, content_type)},
+                )
+                resp.raise_for_status()
+                data = resp.json()
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (401, 403):
+                raise ServiceError('Anam API Key 无效或当前套餐不支持创建自定义形象。') from None
+            if exc.response.status_code == 413:
+                raise ServiceError('立绘仍然超过 Anam 的上传大小限制，请换一张更小的图片。') from None
             detail = ''
-        suffix = f'：{detail[:120]}' if detail else ''
-        raise ServiceError(f'创建 Anam 专属形象失败（HTTP {exc.response.status_code}）{suffix}') from None
-    except httpx.HTTPError:
-        raise ServiceError('上传形象到 Anam 时网络异常，请重试。') from None
-    except ValueError:
-        raise ServiceError('Anam 创建形象返回数据格式异常。') from None
+            try:
+                detail = str(exc.response.json().get('message') or '')
+            except ValueError:
+                detail = ''
+            suffix = f'：{detail[:120]}' if detail else ''
+            raise ServiceError(f'创建 Anam 专属形象失败（HTTP {exc.response.status_code}）{suffix}') from None
+        except httpx.HTTPError:
+            raise ServiceError('上传形象到 Anam 时网络异常，请重试。') from None
+        except ValueError:
+            raise ServiceError('Anam 创建形象返回数据格式异常。') from None
+    finally:
+        if upload_path != image_path:
+            upload_path.unlink(missing_ok=True)
 
     avatar_obj = data.get('data') if isinstance(data, dict) and isinstance(data.get('data'), dict) else data
     if not isinstance(avatar_obj, dict) or not avatar_obj.get('id'):
