@@ -6,18 +6,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from quzhou_ip.asset_catalog import ActionClipSpec, resolve_action_clips
 from quzhou_ip.config_loader import PROJECT_ROOT
 from quzhou_ip.engines.director import BrollInsert, SubtitleCue
-
-
-@dataclass
-class ActionClipSpec:
-    action_id: str
-    label: str
-    role: str
-    path: Path
-    duration_sec: float
-    keywords: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -68,32 +59,6 @@ class ActionChoreographyPlan:
             "beats": [beat.to_dict() for beat in self.beats],
         }
 
-
-def resolve_action_clips(
-    raw_actions: list[dict[str, Any]],
-    root: Path = PROJECT_ROOT,
-) -> dict[str, ActionClipSpec]:
-    clips: dict[str, ActionClipSpec] = {}
-    for item in raw_actions:
-        action_id = str(item.get("id", "")).strip()
-        raw_path = str(item.get("path", "")).strip()
-        if not action_id or not raw_path:
-            continue
-        path = Path(raw_path)
-        resolved = path if path.is_absolute() else (root / path)
-        if not resolved.exists():
-            continue
-        duration = float(item.get("duration_sec", 5.16))
-        keywords = [str(kw).strip() for kw in (item.get("keywords") or []) if str(kw).strip()]
-        clips[action_id] = ActionClipSpec(
-            action_id=action_id,
-            label=str(item.get("label", action_id)),
-            role=str(item.get("role", "explain")),
-            path=resolved,
-            duration_sec=duration,
-            keywords=keywords,
-        )
-    return clips
 
 
 def _overlap_duration(a0: float, a1: float, b0: float, b1: float) -> float:

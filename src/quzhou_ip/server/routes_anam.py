@@ -5,7 +5,7 @@ from typing import Any
 
 from quzhou_ip.engines import anam_live
 from quzhou_ip.server.context import BaseStudioHandler, StudioContext
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 ANAM_PATHS = frozenset({
     '/local/chat/anam-config',

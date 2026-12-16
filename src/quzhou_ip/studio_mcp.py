@@ -14,7 +14,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from quzhou_ip.config_loader import PROJECT_ROOT
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.studio_chat import ChatRequest
 from quzhou_ip.server.jobs import StudioJobManager
 from quzhou_ip.server.store import (

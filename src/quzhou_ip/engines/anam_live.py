@@ -11,7 +11,7 @@ from pydantic import SecretStr
 import yaml
 
 from quzhou_ip.config_loader import PROJECT_ROOT, load_persona
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 ANAM_API_BASE = 'https://api.anam.ai'
 DEFAULT_VOICE_ID = '2ce35b4d-74b2-4419-9082-85ba7953e56a'  # Amy, Mandarin female

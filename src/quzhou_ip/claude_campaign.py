@@ -9,10 +9,10 @@ from annotated_types import MaxLen
 from pydantic import ValidationError
 from pydantic_core import from_json
 
-from . import local_harness, studio_draft
-from .config_loader import load_persona
-from .marketing import marketing_brief
-from .studio_ai import ServiceError
+from quzhou_ip import local_harness, studio_draft
+from quzhou_ip.config_loader import load_persona
+from quzhou_ip.errors import ServiceError
+from quzhou_ip.marketing import marketing_brief
 
 
 CampaignEvent = Callable[[str, dict], None]

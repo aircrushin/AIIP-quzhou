@@ -12,8 +12,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from quzhou_ip import studio_draft
+from quzhou_ip.asset_catalog import load_carousel_slides
 from quzhou_ip.copy_catalog import catalog
-from quzhou_ip.engines.xhs_carousel import load_carousel_slides
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.pipeline import generate_campaign_xhs_carousel
 from quzhou_ip.server.context import BaseStudioHandler, StudioContext
 from quzhou_ip.server.store import (
@@ -23,7 +24,6 @@ from quzhou_ip.server.store import (
     trash_campaign,
 )
 from quzhou_ip.storyboard import BoardRequest
-from quzhou_ip.studio_ai import ServiceError
 
 
 def handle_get(handler: BaseStudioHandler, ctx: StudioContext, parsed: urllib.parse.ParseResult) -> bool:

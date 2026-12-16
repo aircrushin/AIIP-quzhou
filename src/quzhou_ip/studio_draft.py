@@ -4,10 +4,12 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .config_loader import load_persona
-from .content_generator import generate_campaign_pack, _estimate_seconds
-from .models import CampaignPack
-from .studio_ai import ServiceError, StudioAI, rewrite
+from quzhou_ip.campaign_templates import estimate_seconds
+from quzhou_ip.config_loader import load_persona
+from quzhou_ip.content_generator import generate_campaign_pack
+from quzhou_ip.errors import ServiceError
+from quzhou_ip.models import CampaignPack
+from quzhou_ip.studio_ai import StudioAI, rewrite
 
 
 class Copy(BaseModel):
@@ -43,7 +45,7 @@ def prepare(data: object, root: Path, *, final: bool = False) -> CampaignPack:
                     if not value.strip():
                         raise ValueError
                     setattr(pack.scripts[key], field, value)
-                pack.scripts[key].estimated_duration_sec = _estimate_seconds(copy.spoken_script)
+                pack.scripts[key].estimated_duration_sec = estimate_seconds(copy.spoken_script)
         if final:
             pack.campaign_id += '_' + uuid4().hex[:8]
         return pack

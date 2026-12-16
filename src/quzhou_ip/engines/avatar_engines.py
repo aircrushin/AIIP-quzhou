@@ -30,6 +30,7 @@ from quzhou_ip.engines.director import (
     parse_srt,
 )
 from quzhou_ip.engines.film_layers import caption_track, film_shade, location_overlay, location_title, portrait_overlay
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.models import AvatarRenderResult, PlatformScript, VoiceSynthesisResult
 
 
@@ -462,8 +463,6 @@ def _prepare_choreographed_base_video(
 
 def drive_wav2lip(base: Path, voice: VoiceSynthesisResult, raw: Path, avatar_cfg: dict[str, Any]) -> int:
     """Drive an already choreographed track, including an explicitly approved shot list."""
-    from quzhou_ip.studio_ai import ServiceError
-
     cfg = avatar_cfg.get('wav2lip') or {}
     delay = int(cfg.get('delay_frames', 2))
     python = cfg.get('python_exe') or sys._base_executable
@@ -495,8 +494,6 @@ class Wav2LipAvatarEngine:
         hud_overlay_path: Path | None = None,
         base_video_path: Path | None = None,
     ) -> AvatarRenderResult:
-        from quzhou_ip.studio_ai import ServiceError
-
         if sys.platform != 'darwin' or int(video_cfg.get('fps', 25)) != 25:
             raise ServiceError('Wav2Lip 调优版需要 macOS 和 25 fps 母版。')
         if not base_video_path or not base_video_path.is_file():

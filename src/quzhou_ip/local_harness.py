@@ -19,7 +19,7 @@ import threading
 import time
 from typing import Any, Literal
 
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 Harness = Literal['claude', 'codex']
 AgentMode = Literal['sandbox', 'workspace-ro', 'workspace-write']

@@ -10,11 +10,12 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from quzhou_ip import harness_history, studio_chat
-from quzhou_ip.provider_settings import ProviderSettingsStore
-from quzhou_ip.server.jobs import StudioJobManager
+if TYPE_CHECKING:
+    from quzhou_ip import harness_history, studio_chat
+    from quzhou_ip.provider_settings import ProviderSettingsStore
+    from quzhou_ip.server.jobs import StudioJobManager
 
 
 @dataclass

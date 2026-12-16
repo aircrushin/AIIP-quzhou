@@ -16,16 +16,19 @@ import wave
 from quzhou_ip.config_loader import (load_action_library, load_broll_library, load_persona,
                                     load_platforms, load_runtime)
 from quzhou_ip.engines import cloud_lipsync, cloud_video
-from quzhou_ip.engines.action_choreographer import ActionBeat, ActionChoreographyPlan, resolve_action_clips
+from quzhou_ip.asset_catalog import library, resolve_action_clips, resolve_portrait_path
+from quzhou_ip.engines.action_choreographer import ActionBeat, ActionChoreographyPlan
 from quzhou_ip.engines.avatar_engines import compose_platform_video, drive_wav2lip
 from quzhou_ip.engines.director import BrollInsert, DirectorPlan, parse_srt, plan_camera_beats
-from quzhou_ip.engines.tts_engine import _format_srt_ts, synthesize_voice
+from quzhou_ip.engines.tts_engine import format_srt_ts, synthesize_voice
 from quzhou_ip.engines.visual_renderer import render_platform_cover, render_video_hud_overlay
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.models import AvatarRenderResult, CampaignPack, PlatformScript, VoiceSynthesisResult
-from quzhou_ip.pipeline import _render_dashboard_html, resolve_portrait_path
-from quzhou_ip.publishers.manifest import export_publish_bundles
-from quzhou_ip.storyboard import library
-from quzhou_ip.studio_ai import ServiceError, StudioAI
+from quzhou_ip.publishers.manifest import (
+    export_publish_bundles,
+    render_dashboard_html as _render_dashboard_html,
+)
+from quzhou_ip.studio_ai import StudioAI
 from quzhou_ip.studio_chat import RenderRequest, frame_ratio
 
 Progress = Callable[[str], None]
@@ -51,7 +54,7 @@ def _voice(req: RenderRequest, folder: Path, progress: Progress, tts: dict) -> t
             start = boundaries[-1]
             boundaries.append(track.getnframes() / rate)
             for cue in parse_srt(voice.subtitle_srt_path):
-                begin, end = _format_srt_ts(start + cue.start_sec), _format_srt_ts(start + cue.end_sec)
+                begin, end = format_srt_ts(start + cue.start_sec), format_srt_ts(start + cue.end_sec)
                 blocks.append(f'{len(blocks)+1}\n{begin} --> {end}\n{cue.text}\n')
     srt.write_text('\n'.join(blocks), encoding='utf-8')
     return VoiceSynthesisResult(provider=provider, audio_path=wav, wav_path=wav,

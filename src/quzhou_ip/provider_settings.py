@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, field_validator
 
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 
 class ProviderSettings(BaseModel):

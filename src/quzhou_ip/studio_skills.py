@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 Skill = Literal['auto', 'strategy', 'social', 'experiment', 'storyboard']
 _DOCUMENTS = {

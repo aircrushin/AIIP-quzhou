@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from quzhou_ip import harness_history, local_harness, studio_chat
 from quzhou_ip.server.context import BaseStudioHandler, StudioContext
 from quzhou_ip.server.routes_anam import ANAM_PATHS, handle_anam
-from quzhou_ip.studio_ai import ServiceError
+from quzhou_ip.errors import ServiceError
 
 LOCAL_CHAT_PATHS = frozenset({
     '/local/chat/provider-settings',

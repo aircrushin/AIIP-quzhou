@@ -18,9 +18,12 @@ from quzhou_ip.config_loader import (
     load_runtime,
     macos_avatar_provider,
 )
-from quzhou_ip.engines.action_choreographer import resolve_action_clips
-from quzhou_ip.engines.xhs_carousel import load_carousel_slides
-from quzhou_ip.storyboard import library, read_board
+from quzhou_ip.asset_catalog import (
+    library,
+    load_carousel_slides,
+    read_board,
+    resolve_action_clips,
+)
 
 
 def safe_rel_url(path: Path, root: Path) -> str:

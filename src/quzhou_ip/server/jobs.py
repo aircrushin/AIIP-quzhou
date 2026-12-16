@@ -15,9 +15,11 @@ from quzhou_ip.config_loader import (  # noqa: F401
     load_runtime,
     macos_avatar_provider,
 )
+from quzhou_ip.asset_catalog import library
+from quzhou_ip.errors import ServiceError
 from quzhou_ip.pipeline import recompose_campaign, run_campaign
-from quzhou_ip.storyboard import BoardRequest, library, update_board
-from quzhou_ip.studio_ai import ServiceError, StudioAI
+from quzhou_ip.storyboard import BoardRequest, update_board
+from quzhou_ip.studio_ai import StudioAI
 
 
 class StudioJobManager:
