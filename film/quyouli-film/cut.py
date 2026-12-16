@@ -2,7 +2,7 @@
 from pathlib import Path
 import re,json
 fps=25
-root=Path('..');work=Path('work');pkg=Path('package')
+root=Path('../..');work=Path('work');pkg=Path('package')
 version=Path('v2');edit=work/'v2';clips=version/'01_分镜'
 tracks=pkg/'02_音轨';extras=pkg/'04_制作单';sfx=tracks/'单条音效';lines=tracks/'逐句试配'
 for d in (work,edit,clips,tracks,extras,sfx,lines):d.mkdir(exist_ok=True,parents=True)
