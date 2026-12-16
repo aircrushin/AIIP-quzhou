@@ -16,8 +16,8 @@ from pydantic import ValidationError
 from quzhou_ip.config_loader import PROJECT_ROOT
 from quzhou_ip.studio_ai import ServiceError
 from quzhou_ip.studio_chat import ChatRequest
-from quzhou_ip.studio_server import (
-    StudioJobManager,
+from quzhou_ip.server.jobs import StudioJobManager
+from quzhou_ip.server.store import (
     build_overview_payload,
     list_campaigns_summary,
     load_campaign_detail,
