@@ -1,7 +1,10 @@
 """Anam real-time interactive digital human integration (session tokens, catalog, one-shot avatars)."""
 from __future__ import annotations
 
+import sys
 import tempfile
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +45,77 @@ def _headers(api_key: SecretStr) -> dict[str, str]:
         'Accept': 'application/json',
         'User-Agent': 'quyouli-studio/1.0',
     }
+
+
+def _host_matches_no_proxy(host: str, no_proxy_entries: list[str]) -> bool:
+    target = host.lower().strip('.')
+    if not target:
+        return False
+    for raw in no_proxy_entries:
+        entry = raw.strip().lower()
+        if not entry:
+            continue
+        if entry == '*':
+            return True
+        if '://' in entry:
+            entry = urllib.parse.urlparse(entry).hostname or ''
+        elif ':' in entry and not entry.startswith('['):
+            entry = entry.split(':', 1)[0]
+        entry = entry.strip('[]').lstrip('.')
+        if entry and (target == entry or target.endswith(f'.{entry}')):
+            return True
+    return False
+
+
+def _read_system_proxies(host: str) -> dict[str, str]:
+    if sys.platform == 'darwin' and hasattr(urllib.request, 'getproxies_macosx_sysconf'):
+        try:
+            if hasattr(urllib.request, 'proxy_bypass_macosx_sysconf') and urllib.request.proxy_bypass_macosx_sysconf(host):
+                return {}
+            return urllib.request.getproxies_macosx_sysconf()
+        except Exception:
+            return {}
+    if sys.platform == 'win32' and hasattr(urllib.request, 'getproxies_registry'):
+        try:
+            if hasattr(urllib.request, 'proxy_bypass_registry') and urllib.request.proxy_bypass_registry(host):
+                return {}
+            return urllib.request.getproxies_registry()
+        except Exception:
+            return {}
+    return {}
+
+
+def _resolve_anam_proxy() -> str | None:
+    """Resolve OS proxy when NO_PROXY is set without HTTP(S)_PROXY.
+
+    Python's urllib.request.getproxies() short-circuits on a non-empty
+    getproxies_environment() (e.g. {'no': '127.0.0.1,localhost'}) and skips
+    macOS/Windows system proxies, causing httpx to bypass the user's proxy.
+    """
+    env_proxies = urllib.request.getproxies_environment()
+    host = urllib.parse.urlparse(ANAM_API_BASE).hostname or ''
+    no_proxy_entries = [part.strip() for part in (env_proxies.get('no') or '').split(',') if part.strip()]
+    if _host_matches_no_proxy(host, no_proxy_entries):
+        return None
+    if env_proxies.get('https') or env_proxies.get('all'):
+        return None
+    sys_proxies = _read_system_proxies(host)
+    candidate = (sys_proxies.get('https') or sys_proxies.get('http') or sys_proxies.get('all') or '').strip()
+    if not candidate:
+        return None
+    if '://' not in candidate:
+        candidate = f'http://{candidate}'
+    scheme = urllib.parse.urlparse(candidate).scheme.lower()
+    if scheme not in ('http', 'https'):
+        return None
+    return candidate
+
+
+def _anam_client(timeout: float) -> httpx.Client:
+    proxy = _resolve_anam_proxy()
+    if proxy:
+        return httpx.Client(timeout=timeout, proxy=proxy)
+    return httpx.Client(timeout=timeout)
 
 
 def _is_custom_avatar(item: dict[str, Any]) -> bool:
@@ -228,7 +302,7 @@ def _fetch_all_avatars(client: httpx.Client, headers: dict[str, str]) -> list[di
 def fetch_catalog(api_key: SecretStr) -> dict[str, Any]:
     headers = _headers(api_key)
     try:
-        with httpx.Client(timeout=20.0) as client:
+        with _anam_client(20.0) as client:
             raw_avatars = _fetch_all_avatars(client, headers)
             voices_resp = client.get(
                 f'{ANAM_API_BASE}/v1/voices', params={'perPage': 100, 'language': 'zh'}, headers=headers,
@@ -240,7 +314,11 @@ def fetch_catalog(api_key: SecretStr) -> dict[str, Any]:
         if exc.response.status_code in (401, 403):
             raise ServiceError('Anam API Key 无效或权限不足，请在设置中核对密钥。') from None
         raise ServiceError(f'Anam 目录拉取失败（HTTP {exc.response.status_code}）。') from None
-    except httpx.HTTPError:
+    except httpx.ProxyError as exc:
+        print(f'[anam_live] fetch_catalog proxy error: {exc}', file=sys.stderr, flush=True)
+        raise ServiceError('无法通过代理连接 Anam 服务，请检查本机代理或网络连接。') from None
+    except httpx.HTTPError as exc:
+        print(f'[anam_live] fetch_catalog error: {exc.__class__.__name__}: {exc}', file=sys.stderr, flush=True)
         raise ServiceError('无法连接 Anam 服务，请检查网络连接。') from None
     except ValueError:
         raise ServiceError('Anam 返回数据格式异常。') from None
@@ -294,7 +372,7 @@ def create_oneshot_avatar(api_key: SecretStr, root: Path, style: str = 'realisti
     upload_path, content_type = _prepare_avatar_upload(image_path)
     try:
         try:
-            with httpx.Client(timeout=60.0) as client, upload_path.open('rb') as fh:
+            with _anam_client(60.0) as client, upload_path.open('rb') as fh:
                 resp = client.post(
                     f'{ANAM_API_BASE}/v1/avatars',
                     headers=headers,
@@ -315,7 +393,11 @@ def create_oneshot_avatar(api_key: SecretStr, root: Path, style: str = 'realisti
                 detail = ''
             suffix = f'：{detail[:120]}' if detail else ''
             raise ServiceError(f'创建 Anam 专属形象失败（HTTP {exc.response.status_code}）{suffix}') from None
-        except httpx.HTTPError:
+        except httpx.ProxyError as exc:
+            print(f'[anam_live] create_oneshot_avatar proxy error: {exc}', file=sys.stderr, flush=True)
+            raise ServiceError('无法通过代理上传形象到 Anam，请检查本机代理或网络连接。') from None
+        except httpx.HTTPError as exc:
+            print(f'[anam_live] create_oneshot_avatar error: {exc.__class__.__name__}: {exc}', file=sys.stderr, flush=True)
             raise ServiceError('上传形象到 Anam 时网络异常，请重试。') from None
         except ValueError:
             raise ServiceError('Anam 创建形象返回数据格式异常。') from None
@@ -365,7 +447,7 @@ def create_session_token(
     }
     headers = {**_headers(api_key), 'Content-Type': 'application/json'}
     try:
-        with httpx.Client(timeout=20.0) as client:
+        with _anam_client(20.0) as client:
             resp = client.post(f'{ANAM_API_BASE}/v1/auth/session-token', headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()
@@ -373,7 +455,11 @@ def create_session_token(
         if exc.response.status_code in (401, 403):
             raise ServiceError('Anam API Key 无效或额度已用尽，请检查账户状态。') from None
         raise ServiceError(f'创建 Anam 会话令牌失败（HTTP {exc.response.status_code}）。') from None
-    except httpx.HTTPError:
+    except httpx.ProxyError as exc:
+        print(f'[anam_live] create_session_token proxy error: {exc}', file=sys.stderr, flush=True)
+        raise ServiceError('无法通过代理连接 Anam 创建会话，请检查本机代理或网络连接。') from None
+    except httpx.HTTPError as exc:
+        print(f'[anam_live] create_session_token error: {exc.__class__.__name__}: {exc}', file=sys.stderr, flush=True)
         raise ServiceError('连接 Anam 创建会话失败，请检查网络连接。') from None
     except ValueError:
         raise ServiceError('Anam 会话响应格式异常。') from None

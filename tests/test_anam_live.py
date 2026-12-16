@@ -166,3 +166,61 @@ def test_create_oneshot_avatar_compresses_oversized_portrait(tmp_path: Path, mon
     assert captured['name'].endswith('.jpg')
     assert captured['size'] <= original_size - 1
     assert image.stat().st_size == original_size
+
+
+def test_resolve_anam_proxy_falls_back_to_system_proxy_when_only_no_proxy_is_set(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(anam_live.urllib.request, 'getproxies_environment', lambda: {'no': '127.0.0.1,localhost'})
+    monkeypatch.setattr(anam_live, '_read_system_proxies', lambda host: {'https': 'http://127.0.0.1:7890'})
+    assert anam_live._resolve_anam_proxy() == 'http://127.0.0.1:7890'
+
+    captured_kwargs: dict = {}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            captured_kwargs.update(kwargs)
+
+    monkeypatch.setattr(anam_live.httpx, 'Client', FakeClient)
+    anam_live._anam_client(20.0)
+    assert captured_kwargs == {'timeout': 20.0, 'proxy': 'http://127.0.0.1:7890'}
+
+
+def test_resolve_anam_proxy_respects_explicit_env_proxy_and_no_proxy_exclusions(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(anam_live, '_read_system_proxies', lambda host: {'https': 'http://127.0.0.1:7890'})
+
+    monkeypatch.setattr(
+        anam_live.urllib.request,
+        'getproxies_environment',
+        lambda: {'https': 'http://127.0.0.1:9999', 'no': '127.0.0.1,localhost'},
+    )
+    assert anam_live._resolve_anam_proxy() is None
+
+    monkeypatch.setattr(anam_live.urllib.request, 'getproxies_environment', lambda: {'no': '*'})
+    assert anam_live._resolve_anam_proxy() is None
+
+    monkeypatch.setattr(anam_live.urllib.request, 'getproxies_environment', lambda: {'no': '.anam.ai'})
+    assert anam_live._resolve_anam_proxy() is None
+
+
+def test_resolve_anam_proxy_skips_unsupported_socks_only_system_proxy(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(anam_live.urllib.request, 'getproxies_environment', lambda: {'no': '127.0.0.1,localhost'})
+    monkeypatch.setattr(anam_live, '_read_system_proxies', lambda host: {'all': 'socks5://127.0.0.1:7890'})
+    assert anam_live._resolve_anam_proxy() is None
+
+
+def test_fetch_catalog_reports_proxy_error_distinctly(monkeypatch: pytest.MonkeyPatch):
+    class FailingClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, *args, **kwargs):
+            raise httpx.ProxyError('proxy refused')
+
+    monkeypatch.setattr(anam_live.httpx, 'Client', FailingClient)
+    with pytest.raises(ServiceError, match='代理'):
+        anam_live.fetch_catalog(SecretStr('anam-test-key'))
