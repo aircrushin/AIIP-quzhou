@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#F7F3EA">
+  <rect id="p09-bg" x="0" y="0" width="1920" height="1080" fill="#1C3D3A"/>
+
+  <g id="p09-portrait" data-pptx-bounds="1280 0 640 1080">
+    <svg x="1280" y="0" width="640" height="1080" viewBox="0.12 0.0 0.76 1" preserveAspectRatio="none" overflow="hidden">
+      <image href="../images/IP主形象_衢有礼_写实版.png" x="0" y="0" width="1" height="1" preserveAspectRatio="none"/>
+    </svg>
+    <rect x="1280" y="0" width="150" height="1080" fill="#1C3D3A" fill-opacity="0.6"/>
+    <rect x="1278" y="0" width="2" height="1080" fill="#C99A4E" fill-opacity="0.5"/>
+  </g>
+
+  <g id="p09-head" data-pptx-bounds="128 96 1090 278">
+    <text x="128" y="124" font-size="24" fill="#C99A4E" letter-spacing="4">08　24 小时实时互动</text>
+    <text x="128" y="216" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#F7F3EA">24 小时在线：</text>
+    <text x="128" y="292" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#F7F3EA">她听得见，也答得上</text>
+    <text x="128" y="356" font-size="32" fill="#C99A4E">每一句口型都实时驱动。</text>
+  </g>
+
+  <g id="p09-capabilities" data-pptx-bounds="128 410 1080 280">
+    <line x1="128" y1="424" x2="1208" y2="424" stroke="#C99A4E" stroke-opacity="0.4" stroke-width="1.5"/>
+    <text x="128" y="470" font-size="22" fill="#A9BDB8" letter-spacing="2">实时能力</text>
+    <text x="128" y="536" font-size="28" fill="#F7F3EA">麦克风实时对话 · 火山 FlowAct-R1</text>
+    <text x="128" y="596" font-size="28" fill="#F7F3EA">10 组动作提示：招手、比心、比耶、聆听呼吸</text>
+    <text x="128" y="656" font-size="28" fill="#F7F3EA">六个常驻话题，随时接得住</text>
+  </g>
+
+  <g id="p09-topics" data-pptx-bounds="128 740 1080 80">
+    <text x="128" y="776" font-size="26" fill="#C99A4E">水亭门<tspan fill="#A9BDB8">　·　</tspan>孔氏南宗家庙<tspan fill="#A9BDB8">　·　</tspan>烂柯山<tspan fill="#A9BDB8">　·　</tspan>江郎山<tspan fill="#A9BDB8">　·　</tspan>龙游石窟<tspan fill="#A9BDB8">　·　</tspan>三头一掌</text>
+  </g>
+
+  <g id="p09-note" data-pptx-bounds="128 880 1080 150">
+    <line x1="128" y1="896" x2="1208" y2="896" stroke="#F7F3EA" stroke-opacity="0.18" stroke-width="1.5"/>
+    <text x="128" y="942" font-size="20" fill="#A9BDB8">口径：FlowAct-R1 为实时对话会话；24 小时常驻直播间方案来自 LiveTalking，</text>
+    <text x="128" y="976" font-size="20" fill="#A9BDB8">尚未做连续 24 小时运行验收。</text>
+    <text x="128" y="1014" font-size="20" fill="#A9BDB8">直播切片工坊：回放自动切出 9:16 高光切片，白天产出继续在夜里流通。</text>
+  </g>
+</svg>

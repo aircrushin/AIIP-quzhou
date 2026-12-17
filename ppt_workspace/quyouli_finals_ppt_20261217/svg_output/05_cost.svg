@@ -1,0 +1,497 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#2A2A26">
+  <rect id="p05-bg" x="0" y="0" width="1920" height="1080" fill="#F7F3EA"/>
+
+  <g id="p05-head" data-pptx-bounds="128 96 1300 190">
+    <text x="128" y="124" font-size="24" fill="#6B6A62" letter-spacing="4">04　本地的性价比</text>
+    <text x="128" y="214" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#1C3D3A">本地跑，成本几乎为零</text>
+    <text x="128" y="270" font-size="28" fill="#2A2A26">跑在一张已有的 RTX 4060 Ti 与本机 Mac 上，复用开源模型</text>
+  </g>
+
+  <g id="p05-kpi" data-pptx-bounds="1420 96 400 212">
+    <text x="1420" y="150" font-size="22" fill="#6B6A62">API 边际成本</text>
+    <text x="1420" y="258" font-family="Cambria, SimSun" font-size="120" fill="#B83B2A">¥0</text>
+  </g>
+
+  <g id="p05-table-wrap" data-pptx-bounds="128 360 1664 304">
+    <g id="cost-compare-table" data-pptx-replace-with="table" data-pptx-x="128" data-pptx-y="360" data-pptx-width="1664" data-pptx-height="304" data-pptx-fallback-sha256="b5ec4ee611e57a755926e8bd341543c8356dc1da7affc815d3a56d6ec8f148a7">
+      <metadata type="application/json">
+        
+
+
+{
+  "schema": "ppt-master.semantic-table.v2",
+  "x": 128,
+  "y": 360,
+  "width": 1664,
+  "height": 304,
+  "name": "cost-compare-table",
+  "columns": [
+    {
+      "text": "对照项",
+      "bold": true,
+      "align": "l",
+      "borders": {
+        "bottom": {
+          "style": "solid",
+          "color": "#1C3D3A",
+          "width": 1.5
+        },
+        "top": {
+          "style": "none"
+        },
+        "left": {
+          "style": "none"
+        },
+        "right": {
+          "style": "none"
+        }
+      }
+    },
+    {
+      "text": "传统外拍宣发",
+      "bold": true,
+      "align": "l",
+      "borders": {
+        "bottom": {
+          "style": "solid",
+          "color": "#1C3D3A",
+          "width": 1.5
+        },
+        "top": {
+          "style": "none"
+        },
+        "left": {
+          "style": "none"
+        },
+        "right": {
+          "style": "none"
+        }
+      }
+    },
+    {
+      "text": "衢有礼工坊",
+      "bold": true,
+      "align": "l",
+      "borders": {
+        "bottom": {
+          "style": "solid",
+          "color": "#1C3D3A",
+          "width": 1.5
+        },
+        "top": {
+          "style": "none"
+        },
+        "left": {
+          "style": "none"
+        },
+        "right": {
+          "style": "none"
+        }
+      }
+    },
+    {
+      "text": "差距",
+      "bold": true,
+      "align": "l",
+      "borders": {
+        "bottom": {
+          "style": "solid",
+          "color": "#1C3D3A",
+          "width": 1.5
+        },
+        "top": {
+          "style": "none"
+        },
+        "left": {
+          "style": "none"
+        },
+        "right": {
+          "style": "none"
+        }
+      }
+    }
+  ],
+  "rows": [
+    [
+      {
+        "text": "单条视频制作成本",
+        "bold": true,
+        "color": "#1C3D3A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "none"
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "¥5,000 – 15,000",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "¥0（API 边际成本）",
+        "bold": true,
+        "color": "#B83B2A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "趋近于零",
+        "bold": true,
+        "color": "#B83B2A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "none"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "text": "六平台全案交付周期",
+        "bold": true,
+        "color": "#1C3D3A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "3 – 5 天",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "3 – 6 分钟",
+        "bold": true,
+        "color": "#B83B2A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "提效 30×+",
+        "bold": true,
+        "color": "#B83B2A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      }
+    ],
+    [
+      {
+        "text": "改配乐 / 换实景迭代",
+        "bold": true,
+        "color": "#1C3D3A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "none"
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "重新剪辑渲染",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "recompose 约 20 秒",
+        "bold": true,
+        "color": "#B83B2A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          }
+        }
+      },
+      {
+        "text": "秒级复用",
+        "bold": true,
+        "color": "#B83B2A",
+        "align": "l",
+        "borders": {
+          "bottom": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1.5
+          },
+          "top": {
+            "style": "none"
+          },
+          "left": {
+            "style": "solid",
+            "color": "#D8D2C4",
+            "width": 1
+          },
+          "right": {
+            "style": "none"
+          }
+        }
+      }
+    ]
+  ],
+  "column_widths": [
+    0.2837,
+    0.2284,
+    0.2103,
+    0.2776
+  ],
+  "row_heights": [
+    0.2,
+    0.25,
+    0.25,
+    0.25
+  ],
+  "style": {
+    "font_family": "Microsoft YaHei, Arial",
+    "font_size": 30,
+    "header_font_size": 28,
+    "header_fill": "#1C3D3A",
+    "header_text": "#F7F3EA",
+    "body_fill": "#F7F3EA",
+    "body_text": "#2A2A26",
+    "band_row": false,
+    "valign": "middle"
+  },
+  "defaults": {
+    "cell": {
+      "align": "l",
+      "valign": "middle",
+      "padding_left": 28,
+      "padding_right": 28,
+      "padding_top": 18,
+      "padding_bottom": 18
+    }
+  }
+}
+      </metadata>
+
+      <rect x="128" y="360" width="1664" height="76" fill="#1C3D3A"/>
+      <text x="156" y="408" font-size="28" font-weight="bold" fill="#F7F3EA">对照项</text>
+      <text x="656" y="408" font-size="28" font-weight="bold" fill="#F7F3EA">传统外拍宣发</text>
+      <text x="1022" y="408" font-size="28" font-weight="bold" fill="#F7F3EA">衢有礼工坊</text>
+      <text x="1388" y="408" font-size="28" font-weight="bold" fill="#F7F3EA">差距</text>
+
+      <line x1="600" y1="360" x2="600" y2="664" stroke="#D8D2C4" stroke-width="1"/>
+      <line x1="980" y1="360" x2="980" y2="664" stroke="#D8D2C4" stroke-width="1"/>
+      <line x1="1330" y1="360" x2="1330" y2="664" stroke="#D8D2C4" stroke-width="1"/>
+      <line x1="128" y1="436" x2="1792" y2="436" stroke="#1C3D3A" stroke-width="1.5"/>
+      <line x1="128" y1="512" x2="1792" y2="512" stroke="#D8D2C4" stroke-width="1.5"/>
+      <line x1="128" y1="588" x2="1792" y2="588" stroke="#D8D2C4" stroke-width="1.5"/>
+      <line x1="128" y1="664" x2="1792" y2="664" stroke="#D8D2C4" stroke-width="1.5"/>
+
+      <text x="156" y="480" font-size="30" font-weight="bold" fill="#1C3D3A">单条视频制作成本</text>
+      <text x="656" y="480" font-size="30" fill="#2A2A26">¥5,000 – 15,000</text>
+      <text x="1022" y="480" font-size="30" font-weight="bold" fill="#B83B2A">¥0（API 边际成本）</text>
+      <text x="1388" y="480" font-size="30" font-weight="bold" fill="#B83B2A">趋近于零</text>
+
+      <text x="156" y="556" font-size="30" font-weight="bold" fill="#1C3D3A">六平台全案交付周期</text>
+      <text x="656" y="556" font-size="30" fill="#2A2A26">3 – 5 天</text>
+      <text x="1022" y="556" font-size="30" font-weight="bold" fill="#B83B2A">3 – 6 分钟</text>
+      <text x="1388" y="556" font-size="30" font-weight="bold" fill="#B83B2A">提效 30×+</text>
+
+      <text x="156" y="632" font-size="30" font-weight="bold" fill="#1C3D3A">改配乐 / 换实景迭代</text>
+      <text x="656" y="632" font-size="30" fill="#2A2A26">重新剪辑渲染</text>
+      <text x="1022" y="632" font-size="30" font-weight="bold" fill="#B83B2A">recompose 约 20 秒</text>
+      <text x="1388" y="632" font-size="30" font-weight="bold" fill="#B83B2A">秒级复用</text>
+    </g>
+  </g>
+
+  <g id="p05-basis" data-pptx-bounds="128 730 1664 250">
+    <line x1="128" y1="756" x2="1792" y2="756" stroke="#D8D2C4" stroke-width="1.5"/>
+    <text x="128" y="796" font-size="22" fill="#6B6A62" letter-spacing="2">算得清的口径</text>
+    <text x="128" y="846" font-size="24" fill="#2A2A26">¥0 指 API 边际成本，不含硬件折旧与电费；</text>
+    <text x="128" y="886" font-size="24" fill="#2A2A26">3–6 分钟为文档记载的最好成绩；</text>
+    <text x="128" y="926" font-size="24" fill="#2A2A26">已复用 MuseTalk 1.5、Wav2Lip、LiveTalking、FFmpeg 等开源生态。</text>
+    <text x="960" y="846" font-size="24" fill="#6B6A62">— 成本不在于买了什么，</text>
+    <text x="960" y="886" font-size="24" fill="#6B6A62">而在于不再为每一条视频付一次。</text>
+  </g>
+</svg>

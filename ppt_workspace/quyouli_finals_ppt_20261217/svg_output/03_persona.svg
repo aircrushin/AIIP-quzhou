@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#F7F3EA">
+  <rect id="p03-bg" x="0" y="0" width="1920" height="1080" fill="#1C3D3A"/>
+
+  <g id="p03-portrait" data-pptx-bounds="0 0 860 1080">
+    <svg x="0" y="0" width="860" height="1080" viewBox="0.04 0.0 0.8 1" preserveAspectRatio="none" overflow="hidden">
+      <image href="../images/IP主形象_衢有礼_写实版.png" x="0" y="0" width="1" height="1" preserveAspectRatio="none"/>
+    </svg>
+    <rect x="760" y="0" width="100" height="1080" fill="#1C3D3A" fill-opacity="0.55"/>
+    <rect x="858" y="0" width="2" height="1080" fill="#C99A4E" fill-opacity="0.5"/>
+  </g>
+
+  <g id="p03-head" data-pptx-bounds="936 96 880 210">
+    <text x="936" y="124" font-size="24" fill="#C99A4E" letter-spacing="4">02　形象设计</text>
+    <text x="936" y="208" font-family="SimSun, Cambria" font-size="56" font-weight="bold" fill="#F7F3EA">她是谁：</text>
+    <text x="936" y="278" font-family="SimSun, Cambria" font-size="56" font-weight="bold" fill="#F7F3EA">一个能被认出的衢州人</text>
+  </g>
+
+  <g id="p03-persona" data-pptx-bounds="936 322 880 96">
+    <text x="936" y="356" font-size="26" fill="#A9BDB8">24 岁新中式青年女性 · 衢州文旅 AI 数字人首席礼遇官</text>
+    <text x="936" y="404" font-size="30" fill="#F7F3EA">温润礼仪感<tspan fill="#C99A4E"> ＋ </tspan>鲜辣烟火气</text>
+  </g>
+
+  <g id="p03-palette" data-pptx-bounds="936 450 880 120">
+    <text x="936" y="468" font-size="22" fill="#A9BDB8" letter-spacing="2">配色</text>
+    <rect x="936" y="486" width="88" height="64" fill="#1C3D3A" stroke="#C99A4E" stroke-width="1.5"/>
+    <text x="1040" y="512" font-size="24" fill="#F7F3EA">南孔青瓷黛</text>
+    <text x="1040" y="544" font-family="Cambria, SimSun" font-size="22" fill="#A9BDB8">#1C3D3A</text>
+    <rect x="1218" y="486" width="88" height="64" fill="#B83B2A"/>
+    <text x="1322" y="512" font-size="24" fill="#F7F3EA">有礼朱砂红</text>
+    <text x="1322" y="544" font-family="Cambria, SimSun" font-size="22" fill="#A9BDB8">#B83B2A</text>
+    <rect x="1500" y="486" width="88" height="64" fill="#C99A4E"/>
+    <text x="1604" y="512" font-size="24" fill="#F7F3EA">烂柯流金</text>
+    <text x="1604" y="544" font-family="Cambria, SimSun" font-size="22" fill="#A9BDB8">#C99A4E</text>
+  </g>
+
+  <g id="p03-details" data-pptx-bounds="936 596 880 240">
+    <text x="936" y="630" font-size="22" fill="#A9BDB8" letter-spacing="2">四个标志细节</text>
+    <line x1="936" y1="664" x2="958" y2="664" stroke="#B83B2A" stroke-width="4"/>
+    <text x="974" y="674" font-size="28" fill="#F7F3EA">青瓷黛宋韵轻衫，袖口绣水亭门云纹</text>
+    <line x1="936" y1="714" x2="958" y2="714" stroke="#B83B2A" stroke-width="4"/>
+    <text x="974" y="724" font-size="28" fill="#F7F3EA">发间黑白子玉簪，呼应烂柯山围棋</text>
+    <line x1="936" y1="764" x2="958" y2="764" stroke="#B83B2A" stroke-width="4"/>
+    <text x="974" y="774" font-size="28" fill="#F7F3EA">腰间胡柚香囊，把常山的风物戴在身上</text>
+    <line x1="936" y1="814" x2="958" y2="814" stroke="#B83B2A" stroke-width="4"/>
+    <text x="974" y="824" font-size="28" fill="#F7F3EA">开场与收尾，行一记作揖礼</text>
+  </g>
+
+  <g id="p03-matrix" data-pptx-bounds="936 868 900 150">
+    <line x1="936" y1="884" x2="1816" y2="884" stroke="#C99A4E" stroke-opacity="0.35" stroke-width="1.5"/>
+    <text x="936" y="922" font-size="22" fill="#A9BDB8">矩阵互补</text>
+    <text x="1060" y="922" font-size="24" fill="#F7F3EA">南孔爷爷 · 厚重儒风</text>
+    <text x="1336" y="922" font-size="24" fill="#F7F3EA">快乐小鹿 · 萌趣吉祥</text>
+    <text x="1612" y="922" font-size="24" fill="#C99A4E">衢有礼 · 温润烟火</text>
+    <text x="936" y="978" font-size="24" fill="#F7F3EA" fill-opacity="0.85">她不是通用数字人——是衢州人一眼认得、愿意跟着她走的那一个。</text>
+  </g>
+</svg>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#2A2A26">
+  <rect id="p04-bg" x="0" y="0" width="1920" height="1080" fill="#F7F3EA"/>
+
+  <g id="p04-head" data-pptx-bounds="128 96 900 216">
+    <text x="128" y="124" font-size="24" fill="#6B6A62" letter-spacing="4">03　形象延伸</text>
+    <text x="128" y="214" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#1C3D3A">形象不止一张图：</text>
+    <text x="128" y="284" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#1C3D3A">四动作 × 六端</text>
+  </g>
+
+  <g id="p04-3d" data-pptx-bounds="1420 96 400 220">
+    <svg x="1420" y="96" width="166" height="224" viewBox="0.13 0.0 0.74 1" preserveAspectRatio="none" overflow="hidden">
+      <image href="../images/IP主形象_衢有礼_3D版.png" x="0" y="0" width="1" height="1" preserveAspectRatio="none"/>
+    </svg>
+    <text x="1606" y="150" font-size="24" font-weight="bold" fill="#1C3D3A">可衍生 3D 版</text>
+    <text x="1606" y="190" font-size="20" fill="#6B6A62">同一人物，同一套</text>
+    <text x="1606" y="220" font-size="20" fill="#6B6A62">人格与动作库</text>
+  </g>
+
+  <g id="p04-actions" data-pptx-bounds="128 350 1664 170">
+    <text x="128" y="372" font-size="22" fill="#6B6A62" letter-spacing="2">同一张母版锚定四个无缝动作，按字幕语义自动编排</text>
+    <text x="128" y="436" font-family="SimSun, Cambria" font-size="36" font-weight="bold" fill="#B83B2A">作揖迎客</text>
+    <text x="128" y="474" font-size="22" fill="#6B6A62">action_zuoyi</text>
+    <text x="544" y="436" font-family="SimSun, Cambria" font-size="36" font-weight="bold" fill="#1C3D3A">摊掌讲解</text>
+    <text x="544" y="474" font-size="22" fill="#6B6A62">action_explain</text>
+    <text x="960" y="436" font-family="SimSun, Cambria" font-size="36" font-weight="bold" fill="#1C3D3A">侧身引荐</text>
+    <text x="960" y="474" font-size="22" fill="#6B6A62">action_recommend</text>
+    <text x="1376" y="436" font-family="SimSun, Cambria" font-size="36" font-weight="bold" fill="#1C3D3A">自然待机</text>
+    <text x="1376" y="474" font-size="22" fill="#6B6A62">action_idle</text>
+  </g>
+
+  <g id="p04-platforms" data-pptx-bounds="128 560 1664 80">
+    <text x="128" y="586" font-size="22" fill="#6B6A62" letter-spacing="2">一次策划，六端产出</text>
+    <text x="128" y="630" font-size="26" fill="#1C3D3A">抖音 9:16<tspan fill="#6B6A62">　·　</tspan>小红书 3:4<tspan fill="#6B6A62">　·　</tspan>视频号 9:16<tspan fill="#6B6A62">　·　</tspan>B 站 16:9<tspan fill="#6B6A62">　·　</tspan>公众号<tspan fill="#6B6A62">　·　</tspan>微博</text>
+  </g>
+
+  <g id="p04-xhs" data-pptx-bounds="128 664 828 386">
+    <svg x="128" y="664" width="828" height="290" viewBox="0.02 0.125 0.958 0.685" preserveAspectRatio="none" overflow="hidden">
+      <image href="../images/小红书5图种草套图_全览拼图.png" x="0" y="0" width="1" height="1" preserveAspectRatio="none"/>
+    </svg>
+    <text x="128" y="996" font-size="24" fill="#6B6A62">小红书 5 图套图 · 1080×1440 · 零额度本地合成</text>
+  </g>
+
+  <g id="p04-slices" data-pptx-bounds="990 664 802 386">
+    <svg x="990" y="664" width="802" height="290" viewBox="0.02 0.13 0.965 0.7" preserveAspectRatio="none" overflow="hidden">
+      <image href="../images/AI直播切片_4条高光封面总览.png" x="0" y="0" width="1" height="1" preserveAspectRatio="none"/>
+    </svg>
+    <text x="990" y="996" font-size="24" fill="#6B6A62">直播回放自动切出 4 条 9:16 高光切片</text>
+  </g>
+</svg>

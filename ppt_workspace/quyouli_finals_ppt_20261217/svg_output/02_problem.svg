@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#2A2A26">
+  <rect id="p02-bg" x="0" y="0" width="1920" height="1080" fill="#F7F3EA"/>
+
+  <g id="p02-kicker" data-pptx-bounds="128 96 600 36">
+    <text x="128" y="124" font-size="24" fill="#6B6A62" letter-spacing="4">01　为什么是「衢有礼」</text>
+  </g>
+
+  <g id="p02-title" data-pptx-bounds="128 152 1200 80">
+    <text x="128" y="214" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#1C3D3A">三个卡点，一个切口</text>
+  </g>
+
+  <g id="p02-card-1" data-pptx-bounds="128 270 530 330">
+    <text x="128" y="340" font-family="SimSun, Cambria" font-size="72" fill="#B83B2A">贵</text>
+    <text x="128" y="420" font-size="32" font-weight="bold" fill="#1C3D3A">传统文旅外拍</text>
+    <text x="128" y="486" font-family="Cambria, SimSun" font-size="64" fill="#1C3D3A">¥5,000–15,000<tspan font-family="Microsoft YaHei, Arial" font-size="28" fill="#6B6A62"> / 条</tspan></text>
+    <text x="128" y="556" font-size="24" fill="#6B6A62">场景、演员、后期，每条都要重来</text>
+  </g>
+
+  <g id="p02-card-2" data-pptx-bounds="703 270 530 330">
+    <text x="703" y="340" font-family="SimSun, Cambria" font-size="72" fill="#B83B2A">慢</text>
+    <text x="703" y="420" font-size="32" font-weight="bold" fill="#1C3D3A">六平台全案交付</text>
+    <text x="703" y="486" font-family="Cambria, SimSun" font-size="64" fill="#1C3D3A">3–5 天<tspan font-family="Microsoft YaHei, Arial" font-size="28" fill="#6B6A62"> / 跨团队协作</tspan></text>
+    <text x="703" y="556" font-size="24" fill="#6B6A62">策划、拍摄、剪辑、配音，环环等</text>
+  </g>
+
+  <g id="p02-card-3" data-pptx-bounds="128 620 1085 320">
+    <text x="128" y="692" font-family="SimSun, Cambria" font-size="72" fill="#B83B2A">空</text>
+    <text x="128" y="772" font-size="32" font-weight="bold" fill="#1C3D3A">夜间与淡季直播</text>
+    <text x="128" y="838" font-family="Cambria, SimSun" font-size="64" fill="#1C3D3A">0<tspan font-family="Microsoft YaHei, Arial" font-size="28" fill="#6B6A62"> 人值守</tspan></text>
+    <text x="128" y="908" font-size="24" fill="#6B6A62">游客夜里想问路、想找机位，却找不到能回答的人</text>
+  </g>
+
+  <g id="p02-divider" data-pptx-bounds="1262 296 4 640">
+    <line x1="1264" y1="300" x2="1264" y2="932" stroke="#D8D2C4" stroke-width="2"/>
+  </g>
+
+  <g id="p02-insight" data-pptx-bounds="1320 300 500 640">
+    <text x="1320" y="344" font-size="24" fill="#B83B2A" letter-spacing="4">一个切口</text>
+    <text x="1320" y="432" font-family="SimSun, Cambria" font-size="48" font-weight="bold" fill="#1C3D3A">缺的不是视频，</text>
+    <text x="1320" y="500" font-family="SimSun, Cambria" font-size="48" font-weight="bold" fill="#1C3D3A">是一个人。</text>
+    <text x="1320" y="600" font-size="30" fill="#2A2A26">能出内容、</text>
+    <text x="1320" y="648" font-size="30" fill="#2A2A26">也能在线回答的人。</text>
+    <text x="1320" y="760" font-size="28" fill="#6B6A62">于是我们做了</text>
+    <text x="1320" y="822" font-family="SimSun, Cambria" font-size="52" font-weight="bold" fill="#B83B2A">衢有礼</text>
+  </g>
+
+  <g id="p02-footer" data-pptx-bounds="128 960 400 40">
+    <text x="128" y="986" font-size="18" fill="#6B6A62">数据来源：项目 README 降本增效实测表</text>
+  </g>
+</svg>
