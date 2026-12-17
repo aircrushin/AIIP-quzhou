@@ -425,7 +425,17 @@ export default function App() {
               />
             )}
             {view === 'live' && (
-              <LiveSlicer token={settings.token.trim()} onSelectCampaign={openCampaign} />
+              <LiveSlicer
+                token={settings.token.trim()}
+                aiSettings={{
+                  copy_provider: settings.copy_provider,
+                  copy_api: settings.copy_api,
+                  copy_model: settings.copy_model,
+                  copy_key: settings.copy_key,
+                }}
+                onOpenSettings={() => { window.location.hash = 'settings'; }}
+                onSelectCampaign={openCampaign}
+              />
             )}
             {view === 'history' && (overview.finals || overview.capabilities.showcase_url) && (
               <div className="flex flex-wrap items-center gap-4 text-sm">

@@ -43,6 +43,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   DEMO_LIVE_SOURCE_ID,
   analyzeLiveSource,
+  buildAnalyzePayload,
   buildSliceCopyText,
   clampSliceRange,
   exportLiveSlices,
@@ -52,6 +53,8 @@ import {
   uploadLiveSource,
   validateSliceSelection,
   type ExportedLiveSlice,
+  type LiveAiConfig,
+  type LiveAiRerankMode,
   type LiveAnalyzeResult,
   type LiveAspectMode,
   type LiveExportResult,
@@ -61,6 +64,8 @@ import {
 
 export interface LiveSlicerProps {
   token: string;
+  aiSettings?: LiveAiConfig;
+  onOpenSettings?: () => void;
   onSelectCampaign?: (campaignId: string) => void;
 }
 
@@ -81,13 +86,17 @@ const TIMELINE_SWATCHES = [
 
 const TARGET_COUNT_OPTIONS = [3, 4, 6];
 
-export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
+export function LiveSlicer({ token, aiSettings, onOpenSettings, onSelectCampaign }: LiveSlicerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [sources, setSources] = useState<LiveSource[]>([]);
   const [loadingSources, setLoadingSources] = useState(true);
   const [selectedSourceId, setSelectedSourceId] = useState<string>(DEMO_LIVE_SOURCE_ID);
   const [targetCount, setTargetCount] = useState<number>(4);
+  const [aiRerank, setAiRerank] = useState<LiveAiRerankMode>('rules');
+  const aiReady = Boolean(
+    aiSettings?.copy_key.trim() && aiSettings.copy_provider === 'openrouter',
+  );
 
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<LiveAnalyzeResult | null>(null);
@@ -179,10 +188,15 @@ export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
   const runAnalyze = async (sourceId: string, count: number = targetCount) => {
     if (analyzing) return;
     setError('');
+    const useAi = aiRerank === 'model' && aiReady;
     setStatusNote(
       sourceId === DEMO_LIVE_SOURCE_ID
-        ? '正在准备演示回放并执行 AI 文旅高光分析（首次自动合成约需 5 秒）…'
-        : '正在解析字幕与画面节奏，挖掘高光切片…',
+        ? useAi
+          ? '正在准备演示回放，并用 OpenRouter 大模型复评高光（首次自动合成约需 5 秒）…'
+          : '正在准备演示回放并执行 AI 文旅高光分析（首次自动合成约需 5 秒）…'
+        : useAi
+          ? '正在解析字幕，并用 OpenRouter 大模型复评高光切片…'
+          : '正在解析字幕与画面节奏，挖掘高光切片…',
     );
     setAnalyzing(true);
     setExportResult(null);
@@ -192,10 +206,7 @@ export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
 
     try {
       const result = await analyzeLiveSource(
-        {
-          source_id: sourceId,
-          target_count: count,
-        },
+        buildAnalyzePayload(sourceId, count, aiRerank, aiSettings),
         token,
       );
       setSelectedSourceId(sourceId);
@@ -214,9 +225,19 @@ export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
         if (!exists) return [result.source, ...prev];
         return prev.map((s) => (s.source_id === result.source.source_id ? result.source : s));
       });
+      const ai = result.ai_rerank;
+      const aiNote =
+        ai?.status === 'model'
+          ? `大模型（${ai.model}）已复评 ${ai.scored} 个候选窗口`
+          : useAi
+            ? `大模型复评未生效，已用本地规则：${ai?.error || '未知原因'}`
+            : '';
       setStatusNote(
-        `分析完成：识别 ${result.slices.length} 条高光切片${result.has_subtitles ? `（基于 ${result.subtitle_count} 条字幕）` : '（音频停顿智能切分）'}。`,
+        `分析完成：识别 ${result.slices.length} 条高光切片${result.has_subtitles ? `（基于 ${result.subtitle_count} 条字幕）` : '（音频停顿智能切分）'}${aiNote ? `，${aiNote}` : ''}。`,
       );
+      if (useAi && ai?.status !== 'model') {
+        setError(`AI 高光复评已回退为本地规则：${ai?.error || '未知原因'}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI 高光分析失败，请重试。');
       setStatusNote('');
@@ -475,6 +496,56 @@ export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
                   </button>
                 ))}
               </div>
+
+              <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-0.5">
+                <span className="px-2 text-xs text-muted-foreground">高光评分</span>
+                <button
+                  type="button"
+                  title="仅用本地关键词规则打分，完全离线"
+                  onClick={() => setAiRerank('rules')}
+                  className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                    aiRerank === 'rules'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  本地规则
+                </button>
+                <button
+                  type="button"
+                  disabled={!aiReady}
+                  title={
+                    aiReady
+                      ? `用 OpenRouter（${aiSettings?.copy_model || '默认模型'}）复评候选窗口`
+                      : '请先在设置中把文案服务切换为 OpenRouter 并填写密钥'
+                  }
+                  onClick={() => setAiRerank('model')}
+                  className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                    aiRerank === 'model'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Sparkles className="size-3" />
+                  AI 复评
+                </button>
+              </div>
+
+              {aiRerank === 'model' && aiSettings?.copy_model ? (
+                <span className="text-[11px] text-muted-foreground">模型：{aiSettings.copy_model}</span>
+              ) : null}
+              {aiRerank === 'model' && !aiSettings?.copy_model ? (
+                <span className="text-[11px] text-muted-foreground">模型：OpenRouter 默认（z-ai/glm-5.3-flash）</span>
+              ) : null}
+              {!aiReady && onOpenSettings ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="text-[11px] text-primary underline-offset-2 hover:underline"
+                >
+                  配置 OpenRouter 密钥
+                </button>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -879,6 +950,12 @@ export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
                               <Badge variant={tone.variant}>
                                 {slice.score} 分 · {slice.category}
                               </Badge>
+                              {slice.ai_score != null ? (
+                                <Badge variant="outline" title="OpenRouter 大模型复评分，最终分 = 模型分×0.65 + 规则分×0.35">
+                                  AI {slice.ai_score}
+                                  {slice.rule_score != null ? ` / 规则 ${slice.rule_score}` : ''}
+                                </Badge>
+                              ) : null}
                               <Badge variant="outline">
                                 {PLATFORM_LABELS[slice.suggested_platform] || slice.suggested_platform}
                               </Badge>
@@ -965,7 +1042,9 @@ export function LiveSlicer({ token, onSelectCampaign }: LiveSlicerProps) {
                           {/* 推荐理由 + 字幕摘要 */}
                           <div className="space-y-1 text-xs">
                             <p className="text-muted-foreground">
-                              <strong className="font-medium text-foreground">AI 推荐理由：</strong>
+                              <strong className="font-medium text-foreground">
+                                {slice.ai_score != null ? '大模型推荐理由：' : 'AI 推荐理由：'}
+                              </strong>
                               {slice.reason}
                             </p>
                             <p className="line-clamp-2 rounded-md bg-muted/30 px-2 py-1 text-[11px] text-muted-foreground">

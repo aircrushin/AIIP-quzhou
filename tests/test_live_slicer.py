@@ -353,3 +353,111 @@ def test_real_demo_replay_synthesis_caching_and_analysis(tmp_path: Path) -> None
     assert "夜游机位" in categories
     assert "南孔围棋" in categories
     assert all(item["score"] >= 80 for item in analyzed["slices"])
+
+
+def _campaign_source_with_srt(tmp_path: Path, srt_text: str) -> str:
+    plat_dir = tmp_path / "output" / "camp_quzhou_ai" / "media" / "douyin"
+    _make_sample_video(plat_dir / "douyin_final.mp4", duration_sec=16, width=640, height=360, with_audio=True)
+    (plat_dir / "douyin_voice.srt").write_text(srt_text, encoding="utf-8")
+    return "campaign:camp_quzhou_ai:douyin"
+
+
+AI_SRT = (
+    "1\n00:00:00,200 --> 00:00:04,000\n作揖有礼啦！第一次来水亭门拍古城夜景，推荐城楼西侧蓝调机位！\n\n"
+    "2\n00:00:04,200 --> 00:00:07,800\n傍晚六点半亮灯最出片，赶紧收藏这个水亭门打卡点！\n\n"
+    "3\n00:00:08,200 --> 00:00:12,000\n逛完水亭门饿了怎么吃？马站底必吃三头一掌和鸭头，千万别上来点中辣！\n\n"
+    "4\n00:00:12,200 --> 00:00:15,600\n一定要从微辣配冰镇双柚汁和炭炉烤饼，评论区告诉小礼你最爱哪一口！\n"
+)
+AI_BLOCK = {"copy_provider": "openrouter", "copy_key": "sk-or-v1-test", "copy_api": "https://openrouter.ai/api/v1"}
+AI_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def _ai_reply(windows: list[dict]):
+    import httpx
+
+    body = {"choices": [{"message": {"content": json.dumps({"windows": windows}, ensure_ascii=False)}}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 200}}
+    return httpx.Response(200, json=body, request=httpx.Request("POST", AI_URL))
+
+
+def _sent_windows(request_body: dict) -> list[dict]:
+    user = request_body["messages"][1]["content"]
+    return json.loads(user.split("候选片段：\n", 1)[1])
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="requires FFmpeg")
+def test_analyze_with_ai_rerank_applies_model_scores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from quzhou_ip import live_highlight_ai
+
+    source_id = _campaign_source_with_srt(tmp_path, AI_SRT)
+    sent_ids: list[int] = []
+
+    def fake_post(url, timeout, headers, **kwargs):  # mirror httpx.post's keyword call
+        body = kwargs["json"]
+        assert url == AI_URL
+        assert headers["Authorization"] == "Bearer sk-or-v1-test"
+        assert body["model"] == "z-ai/glm-5.3-flash"
+        assert body["response_format"] == {"type": "json_object"}
+        windows = _sent_windows(body)
+        sent_ids.extend(row["id"] for row in windows)
+        return _ai_reply([
+            {"id": idx, "score": 90 - idx, "hook": 25, "tourism": 30, "rhythm": 18, "engagement": 12,
+             "category": "鲜辣种草", "title": f"大模型标题{idx}", "reason": f"大模型理由{idx}", "complete": True}
+            for idx in range(len(windows))
+        ])
+
+    monkeypatch.setattr(live_highlight_ai.httpx, "post", fake_post)
+    analyzed = analyze_livestream(
+        tmp_path,
+        {"source_id": source_id, "target_count": 2, "min_sec": 5, "max_sec": 10,
+         "ai_rerank": "model", "ai": AI_BLOCK},
+    )
+    assert sent_ids
+    assert analyzed["ai_rerank"]["status"] == "model"
+    assert analyzed["ai_rerank"]["model"] == "z-ai/glm-5.3-flash"
+    assert analyzed["ai_rerank"]["scored"] == len(sent_ids)
+    for sl in analyzed["slices"]:
+        assert "ai_score" in sl and "rule_score" in sl
+        assert sl["hook_title"].startswith("大模型标题")
+        assert sl["reason"].startswith("大模型理由")
+        assert sl["category"] == "鲜辣种草"
+        assert "AI数字人辅助生成" in sl["copy_caption"]
+    # 本地规则模式结果不带 AI 字段，且状态为 rules
+    rules_only = analyze_livestream(tmp_path, {"source_id": source_id, "target_count": 2, "min_sec": 5, "max_sec": 10})
+    assert rules_only["ai_rerank"] == {"status": "rules", "model": "", "scored": 0, "error": ""}
+    assert all("ai_score" not in sl for sl in rules_only["slices"])
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="requires FFmpeg")
+def test_analyze_with_ai_rerank_falls_back_on_upstream_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from quzhou_ip import live_highlight_ai
+
+    source_id = _campaign_source_with_srt(tmp_path, AI_SRT)
+    monkeypatch.setattr(
+        live_highlight_ai.httpx, "post",
+        lambda *args, **kwargs: httpx.Response(429, request=httpx.Request("POST", AI_URL)),
+    )
+    analyzed = analyze_livestream(
+        tmp_path,
+        {"source_id": source_id, "target_count": 2, "min_sec": 5, "max_sec": 10, "ai_rerank": "model", "ai": AI_BLOCK},
+    )
+    assert analyzed["ai_rerank"]["status"] == "rules"
+    assert "频繁" in analyzed["ai_rerank"]["error"]
+    assert len(analyzed["slices"]) == 2
+    assert all("ai_score" not in sl for sl in analyzed["slices"])
+
+
+@pytest.mark.parametrize(
+    "payload,reason",
+    [
+        ({"ai_rerank": "bogus"}, "复评选项"),
+        ({"ai_rerank": "model"}, "OpenRouter"),
+        ({"ai_rerank": "model", "ai": {**AI_BLOCK, "copy_key": ""}}, "密钥"),
+        ({"ai_rerank": "model", "ai": {**AI_BLOCK, "copy_api": "https://evil.example.com/v1"}}, "OpenRouter"),
+    ],
+)
+def test_analyze_rejects_bad_ai_settings_before_work(payload: dict, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        analyze_livestream(Path("/nonexistent"), {"source_id": DEMO_SOURCE_ID, **payload})
