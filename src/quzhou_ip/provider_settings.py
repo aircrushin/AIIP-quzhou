@@ -19,9 +19,16 @@ class ProviderSettings(BaseModel):
     region: Literal['cn', 'global'] = 'cn'
     minimax_key: SecretStr | None = None
     sync_key: SecretStr | None = None
-    anam_key: SecretStr | None = None
+    # Volcengine FlowAct-R1 realtime digital human + ByteRTC
+    volc_access_key: SecretStr | None = None
+    volc_secret_key: SecretStr | None = None
+    volc_app_id: SecretStr | None = None
+    rtc_app_id: SecretStr | None = None
+    rtc_app_key: SecretStr | None = None
+    volc_role_url: SecretStr | None = None
 
-    @field_validator('minimax_key', 'sync_key', 'anam_key')
+    @field_validator('minimax_key', 'sync_key', 'volc_access_key', 'volc_secret_key',
+                     'volc_app_id', 'rtc_app_id', 'rtc_app_key', 'volc_role_url')
     @classmethod
     def validate_key(cls, key: SecretStr | None) -> SecretStr | None:
         if key is not None:
@@ -31,8 +38,11 @@ class ProviderSettings(BaseModel):
         return key
 
     def status(self) -> dict:
+        volc_fields = ('volc_access_key', 'volc_secret_key', 'volc_app_id',
+                       'rtc_app_id', 'rtc_app_key', 'volc_role_url')
         return {'region': self.region, 'minimax': bool(self.minimax_key), 'sync': bool(self.sync_key),
-                'anam': bool(self.anam_key)}
+                'volc': all(getattr(self, name) for name in volc_fields),
+                **{name: bool(getattr(self, name)) for name in volc_fields}}
 
 
 class ProviderSettingsStore:
@@ -47,10 +57,13 @@ class ProviderSettingsStore:
                 mode = os.fstat(file.fileno())
                 if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or mode.st_mode & 0o077:
                     raise OSError('Unexpected permissions')
-                return ProviderSettings.model_validate_json(file.read(16384))
+                parsed = json.loads(file.read(16384).decode('utf-8'))
+                if isinstance(parsed, dict):
+                    parsed.pop('anam_key', None)  # legacy Anam setting, replaced by Volcengine
+                return ProviderSettings.model_validate(parsed)
         except FileNotFoundError:
             return ProviderSettings()
-        except (OSError, ValidationError):
+        except (OSError, ValidationError, ValueError, UnicodeDecodeError):
             raise ServiceError('无法读取本机 API 设置，请检查设置文件和权限。') from None
 
     def save(self, payload: object) -> ProviderSettings:
@@ -71,7 +84,12 @@ class ProviderSettingsStore:
                     json.dump({'region': current.region, **{
                         field: key.get_secret_value() if key else None
                         for field, key in [('minimax_key', current.minimax_key), ('sync_key', current.sync_key),
-                                           ('anam_key', current.anam_key)]
+                                           ('volc_access_key', current.volc_access_key),
+                                           ('volc_secret_key', current.volc_secret_key),
+                                           ('volc_app_id', current.volc_app_id),
+                                           ('rtc_app_id', current.rtc_app_id),
+                                           ('rtc_app_key', current.rtc_app_key),
+                                           ('volc_role_url', current.volc_role_url)]
                     }}, file)
                 tmp.replace(self.path)
             except OSError:
@@ -105,20 +123,33 @@ class ProviderSettingsStore:
             return payload
         return {**payload, 'ai': {**ai, 'minimax_key': saved.minimax_key.get_secret_value(), 'region': saved.region}}
 
-    def get_anam_key(self) -> SecretStr | None:
-        saved = self.load().anam_key
-        if saved:
-            return saved
-        env_key = os.environ.get('ANAM_API_KEY', '').strip()
-        if not env_key:
-            return None
-        try:
-            return ProviderSettings.validate_key(SecretStr(env_key))
-        except ValueError:
-            return None
+    _VOLC_ENV_KEYS = {
+        'volc_access_key': ('VOLC_ACCESS_KEY', 'VOLCENGINE_ACCESS_KEY_ID'),
+        'volc_secret_key': ('VOLC_SECRET_KEY', 'VOLCENGINE_SECRET_ACCESS_KEY'),
+        'volc_app_id': ('VOLC_APP_ID', 'VOLCENGINE_ACCOUNT_ID'),
+        'rtc_app_id': ('VOLC_RTC_APP_ID',),
+        'rtc_app_key': ('VOLC_RTC_APP_KEY',),
+        'volc_role_url': ('VOLC_ROLE_URL',),
+    }
 
-    def require_anam_key(self) -> SecretStr:
-        key = self.get_anam_key()
-        if not key:
-            raise ServiceError('请先在设置里保存 Anam API Key。')
-        return key
+    def get_volc_credentials(self) -> dict[str, str]:
+        saved = self.load()
+        values: dict[str, str] = {}
+        for field, env_names in self._VOLC_ENV_KEYS.items():
+            secret = getattr(saved, field)
+            value = secret.get_secret_value().strip() if secret else ''
+            if not value:
+                for env_name in env_names:
+                    value = os.environ.get(env_name, '').strip()
+                    if value:
+                        break
+            values[field] = value
+        # Map storage field names onto VolcLiveCredentials constructor kwargs.
+        return {
+            'access_key_id': values.get('volc_access_key', ''),
+            'secret_access_key': values.get('volc_secret_key', ''),
+            'volc_app_id': values.get('volc_app_id', ''),
+            'rtc_app_id': values.get('rtc_app_id', ''),
+            'rtc_app_key': values.get('rtc_app_key', ''),
+            'role_url': values.get('volc_role_url', ''),
+        }

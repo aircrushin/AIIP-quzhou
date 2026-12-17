@@ -11,17 +11,36 @@ type Props = {
   onSaved: (status: ProviderStatus) => void;
 };
 
+type VolcField = 'volc_access_key' | 'volc_secret_key' | 'volc_app_id' | 'rtc_app_id' | 'rtc_app_key' | 'volc_role_url';
+
+const VOLC_FIELDS: { key: VolcField; label: string; placeholder: string; hint?: string }[] = [
+  { key: 'volc_access_key', label: '火山 Access Key ID', placeholder: '火山引擎 API 访问密钥的 AK' },
+  { key: 'volc_secret_key', label: '火山 Secret Access Key', placeholder: '火山引擎 API 访问密钥的 SK' },
+  { key: 'volc_app_id', label: '火山账号 ID（appid）', placeholder: '火山引擎官网右上角的账号 ID' },
+  { key: 'rtc_app_id', label: 'ByteRTC AppId', placeholder: 'RTC 控制台创建应用获得的 AppId' },
+  { key: 'rtc_app_key', label: 'ByteRTC AppKey', placeholder: 'RTC 应用的 AppKey（用于生成进房 Token）' },
+  {
+    key: 'volc_role_url', label: '形象图公网 URL', placeholder: 'https://…/quyouli_real_3x4.jpg',
+    hint: '把 assets/avatar/quyouli_real_3x4.jpg 上传到可公开访问的图床或服务器，再把直链填这里；图片须为半身正面、简单背景。',
+  },
+];
+
 export function SavedProviderSettings({ token, status, error, onSaved }: Props) {
   const [regionEdit, setRegionEdit] = useState<ProviderStatus['region']>();
   const [minimax, setMinimax] = useState('');
   const [sync, setSync] = useState('');
-  const [anam, setAnam] = useState('');
+  const [volc, setVolc] = useState<Record<VolcField, string>>({
+    volc_access_key: '', volc_secret_key: '', volc_app_id: '',
+    rtc_app_id: '', rtc_app_key: '', volc_role_url: '',
+  });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [saveError, setSaveError] = useState('');
   const region = regionEdit ?? status?.region ?? 'cn';
   const regionChanged = !!status && region !== status.region;
   const requiresNewKey = regionChanged && status.minimax && !minimax.trim();
+  const volcDirty = VOLC_FIELDS.some(({ key }) => volc[key].trim());
+  const volcAnySaved = VOLC_FIELDS.some(({ key }) => status?.[key]);
 
   async function save(update: ProviderUpdate) {
     setBusy(true);
@@ -31,7 +50,14 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
       onSaved(await providerSettings(token, update));
       if ('minimax_key' in update) setMinimax('');
       if ('sync_key' in update) setSync('');
-      if ('anam_key' in update) setAnam('');
+      const clearedVolc = VOLC_FIELDS.filter(({ key }) => key in update);
+      if (clearedVolc.length > 0) {
+        setVolc((prev) => {
+          const next = { ...prev };
+          for (const { key } of clearedVolc) next[key] = '';
+          return next;
+        });
+      }
       if ('region' in update) setRegionEdit(undefined);
       setMessage('已更新本机 API 设置。');
     } catch (e) {
@@ -43,13 +69,18 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
 
   return <form className="space-y-3 border-y py-4" onSubmit={e => {
     e.preventDefault();
-    if (!status || busy || requiresNewKey || (!minimax.trim() && !sync.trim() && !anam.trim() && !regionChanged)) return;
+    if (!status || busy || requiresNewKey || (!minimax.trim() && !sync.trim() && !volcDirty && !regionChanged)) return;
+    const volcUpdate: ProviderUpdate = {};
+    for (const { key } of VOLC_FIELDS) {
+      const value = volc[key].trim();
+      if (value) volcUpdate[key] = value;
+    }
     void save({ ...(regionChanged && { region }),
       ...(minimax.trim() && { minimax_key: minimax.trim() }), ...(sync.trim() && { sync_key: sync.trim() }),
-      ...(anam.trim() && { anam_key: anam.trim() }) });
+      ...volcUpdate });
   }}>
     <h3 className="text-sm font-semibold">云端媒体 API</h3>
-    <p className="text-xs leading-5 text-muted-foreground">密钥保存在此电脑的当前用户下，刷新或重启后仍可用。MiniMax 配音和海螺视频共用一个 Key，Sync 口型按需配置，Anam 只用于实时互动。</p>
+    <p className="text-xs leading-5 text-muted-foreground">密钥保存在此电脑的当前用户下，刷新或重启后仍可用。MiniMax 配音和海螺视频共用一个 Key，Sync 口型按需配置；火山实时数字人（FlowAct-R1）需要 AK/SK、账号 ID、ByteRTC AppId/AppKey 与形象图公网 URL。</p>
     {error && !status && <p role="alert" className="text-xs text-foreground">{error}</p>}
     <fieldset disabled={!status || busy} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -80,18 +111,25 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
         {status?.sync && <Button type="button" size="sm" variant="ghost"
           onClick={() => void save({ sync_key: null })}>清除 Sync 密钥</Button>}
       </div>
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <Label className="text-xs" htmlFor="saved-anam-key">Anam API Key（实时互动）</Label>
-          <span className="text-xs text-muted-foreground">{status?.anam ? '已保存' : '未配置'}</span>
+      {VOLC_FIELDS.map(({ key, label, placeholder, hint }) => (
+        <div className="space-y-1.5" key={key}>
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs" htmlFor={`saved-${key}`}>{label}</Label>
+            <span className="text-xs text-muted-foreground">{status?.[key] ? '已保存' : '未配置'}</span>
+          </div>
+          <Input id={`saved-${key}`} type={key === 'volc_role_url' ? 'url' : 'password'} size="sm" autoComplete="new-password" maxLength={2048}
+            value={volc[key]} onChange={e => setVolc(prev => ({ ...prev, [key]: e.target.value }))}
+            placeholder={status?.[key] ? '留空保留；填写可替换' : placeholder} />
+          {hint && <p className="text-[11px] leading-4 text-muted-foreground">{hint}</p>}
         </div>
-        <Input id="saved-anam-key" type="password" size="sm" autoComplete="new-password" maxLength={2048}
-          value={anam} onChange={e => setAnam(e.target.value)} placeholder={status?.anam ? '留空保留；填写可替换' : '粘贴 Anam 密钥'} />
-        {status?.anam && <Button type="button" size="sm" variant="ghost"
-          onClick={() => void save({ anam_key: null })}>清除 Anam 密钥</Button>}
-      </div>
+      ))}
+      {volcAnySaved && <Button type="button" size="sm" variant="ghost"
+        onClick={() => void save({
+          volc_access_key: null, volc_secret_key: null, volc_app_id: null,
+          rtc_app_id: null, rtc_app_key: null, volc_role_url: null,
+        })}>清除火山数字人配置</Button>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={requiresNewKey || (!minimax.trim() && !sync.trim() && !anam.trim() && !regionChanged)}>
+        <Button type="submit" size="sm" disabled={requiresNewKey || (!minimax.trim() && !sync.trim() && !volcDirty && !regionChanged)}>
           {busy ? '保存中…' : '保存到本机'}
         </Button>
         {!status && !error && <p role="status" className="text-xs text-muted-foreground">正在读取设置…</p>}

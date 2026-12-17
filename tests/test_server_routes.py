@@ -12,9 +12,10 @@ import pytest
 
 from quzhou_ip import harness_history, studio_server
 from quzhou_ip.config_loader import PROJECT_ROOT
-from quzhou_ip.engines import anam_live
+from quzhou_ip.errors import ServiceError
+from quzhou_ip.engines import volc_live
 from quzhou_ip.provider_settings import ProviderSettingsStore
-from quzhou_ip.server import routes_anam
+from quzhou_ip.server import routes_volc
 from quzhou_ip.server.context import StudioContext
 from quzhou_ip.server.jobs import StudioJobManager
 from quzhou_ip.server.store import (
@@ -47,62 +48,120 @@ def _make_context(tmp_path: Path) -> StudioContext:
     )
 
 
-def test_routes_anam_unit_without_http_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_routes_volc_unit_without_http_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     ctx = _make_context(tmp_path)
     handler = _FakeHandler()
 
-    assert routes_anam.handle_anam(handler, ctx, '/local/chat/anam-config', {}) is True  # type: ignore[arg-type]
+    assert routes_volc.handle_volc(handler, ctx, '/local/chat/volc-config', {}) is True  # type: ignore[arg-type]
     status, body = handler.responses[-1]
     assert status == 200
     assert body['configured'] is False
+    assert len(body['missing']) == 6
+    assert body['defaults']['avatar_type'] == 'flowact-r1'
+    assert '开场 - 招手' in body['action_prompts']
     assert '衢有礼' in body['default_system_prompt']
 
-    ctx.provider_settings.save({'anam_key': 'fixture-anam-key'})
-    monkeypatch.setattr(anam_live, 'fetch_catalog', lambda key: {
-        'avatars': [{'id': 'av-1', 'name': 'QuYouli'}],
-        'voices': [{'id': 'vo-1', 'name': 'Xinyi'}],
-        'llms': [{'id': 'llm-1', 'name': 'Gemini'}],
-        'defaults': {'avatar_id': 'av-1', 'voice_id': 'vo-1', 'llm_id': 'llm-1'},
+    ctx.provider_settings.save({
+        'volc_access_key': 'fixture-ak', 'volc_secret_key': 'fixture-sk',
+        'volc_app_id': 'fixture-appid', 'rtc_app_id': 'fixture-rtc-id',
+        'rtc_app_key': 'fixture-rtc-key', 'volc_role_url': 'https://example.invalid/q.jpg',
     })
-    monkeypatch.setattr(anam_live, 'create_oneshot_avatar', lambda key, root, style: {'id': f'new-{style}'})
-    monkeypatch.setattr(
-        anam_live,
-        'create_session_token',
-        lambda key, **kw: {'session_token': 'tok-1', 'max_session_length_seconds': kw['max_session_length_seconds']},
-    )
+    captured: dict = {}
 
-    assert routes_anam.handle_anam(handler, ctx, '/local/chat/anam-config', {}) is True  # type: ignore[arg-type]
-    assert handler.responses[-1][1]['configured'] is True
-    assert handler.responses[-1][1]['defaults']['avatar_id'] == 'av-1'
+    def fake_create(creds):
+        captured['creds'] = creds
+        return {'session_id': 'sess-1', 'live_id': 'live-1',
+                'rtc': {'app_id': creds.rtc_app_id}, 'avatar_type': 'flowact-r1'}
 
-    assert routes_anam.handle_anam(handler, ctx, '/local/chat/anam-avatar', {'style': 'virtual_3d'}) is True  # type: ignore[arg-type]
-    assert handler.responses[-1] == (201, {'id': 'new-virtual_3d'})
+    class FakeSession:
+        def __init__(self) -> None:
+            self.prompts: list[str] = []
+            self.history: list[dict] = []
+            self.stopped = False
 
-    assert routes_anam.handle_anam(handler, ctx, '/local/chat/anam-session', {'max_session_length_seconds': 'bad'}) is True  # type: ignore[arg-type]
-    assert handler.responses[-1] == (200, {'session_token': 'tok-1', 'max_session_length_seconds': 180})
+        def send_prompt(self, prompt: str) -> None:
+            self.prompts.append(prompt)
 
-    assert routes_anam.handle_anam(handler, ctx, '/local/chat/unknown', {}) is False  # type: ignore[arg-type]
+        def stop_audio(self) -> None:
+            self.stopped = True
+
+        def status(self) -> dict:
+            return {'session_id': 'sess-1', 'speaking': False, 'closed': False, 'events': []}
+
+    fake_session = FakeSession()
+    closed: list[str] = []
+
+    def fake_chat(session, **kw):
+        captured['chat'] = {'user_text': kw['user_text'], 'has_ai': kw.get('complete_fn') is not None}
+        return '欢迎来到衢州，我是衢有礼。'
+
+    def fake_speak(session, *, text, root, tts, prompt=None):
+        captured['speak'] = {'text': text, 'prompt': prompt}
+
+    monkeypatch.setattr(volc_live, 'create_live_session', fake_create)
+    monkeypatch.setattr(volc_live, 'get_live_session', lambda sid: fake_session)
+    monkeypatch.setattr(volc_live, 'chat_with_session', fake_chat)
+    monkeypatch.setattr(volc_live, 'speak_with_session', fake_speak)
+    monkeypatch.setattr(volc_live, 'close_live_session', lambda sid: closed.append(sid))
+    monkeypatch.setattr(routes_volc, '_ai_config', lambda payload: object())
+
+    assert routes_volc.handle_volc(handler, ctx, '/local/chat/volc-session', {}) is True  # type: ignore[arg-type]
+    assert handler.responses[-1][1]['session_id'] == 'sess-1'
+    assert captured['creds'].access_key_id == 'fixture-ak'
+    assert captured['creds'].role_url.endswith('q.jpg')
+
+    assert routes_volc.handle_volc(
+        handler, ctx, '/local/chat/volc-chat',
+        {'session_id': 'sess-1', 'text': '你好', 'ai': {}},
+    ) is True  # type: ignore[arg-type]
+    assert handler.responses[-1] == (200, {'reply': '欢迎来到衢州，我是衢有礼。', 'speaking': True})
+    assert captured['chat']['user_text'] == '你好'
+
+    assert routes_volc.handle_volc(
+        handler, ctx, '/local/chat/volc-speak',
+        {'session_id': 'sess-1', 'text': '打招呼', 'prompt': '开场 - 招手'},
+    ) is True  # type: ignore[arg-type]
+    assert captured['speak'] == {'text': '打招呼', 'prompt': '开场 - 招手'}
+
+    assert routes_volc.handle_volc(
+        handler, ctx, '/local/chat/volc-prompt',
+        {'session_id': 'sess-1', 'prompt': '开场 - 招手'},
+    ) is True  # type: ignore[arg-type]
+    assert fake_session.prompts == ['开场 - 招手']
+    with pytest.raises(ServiceError, match='不支持的动作'):
+        routes_volc.handle_volc(
+            handler, ctx, '/local/chat/volc-prompt',
+            {'session_id': 'sess-1', 'prompt': '任意动作'},
+        )
+    assert routes_volc.handle_volc(handler, ctx, '/local/chat/volc-stop', {'session_id': 'sess-1'}) is True  # type: ignore[arg-type]
+    assert fake_session.stopped is True
+    assert routes_volc.handle_volc(handler, ctx, '/local/chat/volc-status', {'session_id': 'sess-1'}) is True  # type: ignore[arg-type]
+    assert handler.responses[-1][1]['session_id'] == 'sess-1'
+    assert routes_volc.handle_volc(handler, ctx, '/local/chat/volc-close', {'session_id': 'sess-1'}) is True  # type: ignore[arg-type]
+    assert closed == ['sess-1']
+
+    assert routes_volc.handle_volc(handler, ctx, '/local/chat/unknown', {}) is False  # type: ignore[arg-type]
 
 
-def test_anam_routes_over_http_respect_local_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_volc_routes_over_http_respect_local_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     path = tmp_path / 'private' / 'providers.json'
     monkeypatch.setattr('quzhou_ip.studio_server.ProviderSettingsStore', lambda: ProviderSettingsStore(path))
     monkeypatch.setenv('QUZHOU_LOCAL_CHAT', '1')
-    monkeypatch.setenv('QUZHOU_STUDIO_TOKEN', 'anam-tok')
+    monkeypatch.setenv('QUZHOU_STUDIO_TOKEN', 'volc-tok')
 
     server = studio_server.create_studio_server('127.0.0.1', 0, PROJECT_ROOT)
     worker = Thread(target=server.serve_forever, daemon=True)
     worker.start()
     origin = f'http://127.0.0.1:{server.server_port}'
     try:
-        with httpx.Client(base_url=origin, headers={'Origin': origin, 'X-Studio-Token': 'anam-tok'}) as client:
-            resp = client.post('/local/chat/anam-config', json={})
+        with httpx.Client(base_url=origin, headers={'Origin': origin, 'X-Studio-Token': 'volc-tok'}) as client:
+            resp = client.post('/local/chat/volc-config', json={})
             assert resp.status_code == 200
             assert resp.json()['configured'] is False
             assert resp.headers['Cache-Control'] == 'no-store'
 
-            bad = client.post('/local/chat/anam-session', json=[])
-            assert bad.status_code == 400
+            assert client.post('/local/chat/volc-session', json={}).status_code == 400
+            assert client.post('/local/chat/volc-chat', json=['not-a-dict']).status_code == 400
     finally:
         server.shutdown()
         server.server_close()
