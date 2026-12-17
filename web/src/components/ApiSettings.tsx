@@ -149,23 +149,25 @@ export function ApiSettings({ settings: s, onChange, engine, localSettings, save
         <p className="text-xs leading-5 text-muted-foreground">云端媒体密钥可保存到本机。其他密钥和工坊口令仅在当前页面使用，刷新即清空。请仅在可信的本机或 HTTPS 网站填写。</p>
         {field('token', '工坊生成口令（选填）', '仅在管理员启用时填写')}
         {localSettings && <SavedProviderSettings token={s.token.trim()} status={savedProviders} error={providerError} onSaved={onSavedProviders} />}
-        {s.macLocal ? (
+        {s.macLocal && (
           <p className="text-xs leading-5 text-muted-foreground">
             使用内置模板生成文案和封面。{!s.skip && <>
               {s.speech === 'edge_tts' ? '旁白发送给微软在线配音。' : '使用 Mac 中文语音（婷婷）。'}
               {s.macEngine === 'wav2lip' ? '本机使用 Wav2Lip GAN 调优版同步口型。' : '快速预览保留原片嘴形。'}
             </>}
           </p>
-        ) : <>
-          <CopySettings settings={s} onChange={onChange} />
-          {!s.skip && <>
-            {!localSettings && (s.speech !== 'edge_tts' || engine === 'minimax') && <>
-            {choice('region', 'MiniMax 服务区', [['cn', '中国大陆'], ['global', '国际版']])}
-            {field('minimax_key', 'MiniMax API Key', engine === 'minimax' ? (s.speech === 'edge_tts' ? '用于视频' : '配音和视频共用') : '用于配音')}
-            </>}
-            {s.speech === 'edge_tts' ? <p className="text-xs">微软在线配音无需密钥，在六端策划中调整音色。</p> : field('speech_model', 'MiniMax 配音模型')}
-            {engine === 'minimax' && field('minimax', '海螺视频模型')}
+        )}
+        {s.macLocal && <p className="text-xs leading-5 text-muted-foreground">
+          AI 直播切片工坊的「AI 复评」会调用这里的 OpenRouter 文案服务；不填写时切片仍按本地规则打分，完全离线。
+        </p>}
+        <CopySettings settings={s} onChange={onChange} />
+        {!s.macLocal && !s.skip && <>
+          {!localSettings && (s.speech !== 'edge_tts' || engine === 'minimax') && <>
+          {choice('region', 'MiniMax 服务区', [['cn', '中国大陆'], ['global', '国际版']])}
+          {field('minimax_key', 'MiniMax API Key', engine === 'minimax' ? (s.speech === 'edge_tts' ? '用于视频' : '配音和视频共用') : '用于配音')}
           </>}
+          {s.speech === 'edge_tts' ? <p className="text-xs">微软在线配音无需密钥，在六端策划中调整音色。</p> : field('speech_model', 'MiniMax 配音模型')}
+          {engine === 'minimax' && field('minimax', '海螺视频模型')}
         </>}
         {videoSettings}
         <div className="flex flex-wrap items-center justify-between gap-3">

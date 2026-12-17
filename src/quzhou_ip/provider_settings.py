@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 import stat
 from tempfile import NamedTemporaryFile
@@ -19,6 +20,9 @@ class ProviderSettings(BaseModel):
     region: Literal['cn', 'global'] = 'cn'
     minimax_key: SecretStr | None = None
     sync_key: SecretStr | None = None
+    # OpenRouter copy model, used by Studio copy and the live slicer's AI rerank
+    openrouter_key: SecretStr | None = None
+    openrouter_model: str = ''
     # Volcengine FlowAct-R1 realtime digital human + ByteRTC
     volc_access_key: SecretStr | None = None
     volc_secret_key: SecretStr | None = None
@@ -28,7 +32,7 @@ class ProviderSettings(BaseModel):
     rtc_app_key: SecretStr | None = None
     volc_role_url: SecretStr | None = None
 
-    @field_validator('minimax_key', 'sync_key', 'volc_access_key', 'volc_secret_key', 'volc_sts_token',
+    @field_validator('minimax_key', 'sync_key', 'openrouter_key', 'volc_access_key', 'volc_secret_key', 'volc_sts_token',
                      'volc_app_id', 'rtc_app_id', 'rtc_app_key', 'volc_role_url')
     @classmethod
     def validate_key(cls, key: SecretStr | None) -> SecretStr | None:
@@ -38,11 +42,20 @@ class ProviderSettings(BaseModel):
                 raise ValueError('API Key 格式无效。')
         return key
 
+    @field_validator('openrouter_model')
+    @classmethod
+    def validate_openrouter_model(cls, model: str) -> str:
+        # OpenRouter model IDs look like "vendor/model" (optionally with :variant); blank means default.
+        if model and (len(model) > 128 or not re.fullmatch(r'[\w.~-]+/[\w.~:-]+', model, re.ASCII)):
+            raise ValueError('模型 ID 格式无效。')
+        return model
+
     def status(self) -> dict:
         volc_fields = ('volc_access_key', 'volc_secret_key', 'volc_sts_token', 'volc_app_id',
                        'rtc_app_id', 'rtc_app_key', 'volc_role_url')
         required_volc_fields = tuple(name for name in volc_fields if name != 'volc_sts_token')
         return {'region': self.region, 'minimax': bool(self.minimax_key), 'sync': bool(self.sync_key),
+                'openrouter': bool(self.openrouter_key), 'openrouter_model': self.openrouter_model,
                 'volc': all(getattr(self, name) for name in required_volc_fields),
                 **{name: bool(getattr(self, name)) for name in volc_fields}}
 
@@ -83,9 +96,10 @@ class ProviderSettingsStore:
                 self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 with NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.path.parent, delete=False) as file:
                     tmp = Path(file.name)
-                    json.dump({'region': current.region, **{
+                    json.dump({'region': current.region, 'openrouter_model': current.openrouter_model, **{
                         field: key.get_secret_value() if key else None
                         for field, key in [('minimax_key', current.minimax_key), ('sync_key', current.sync_key),
+                                           ('openrouter_key', current.openrouter_key),
                                            ('volc_access_key', current.volc_access_key),
                                            ('volc_secret_key', current.volc_secret_key),
                                            ('volc_sts_token', current.volc_sts_token),
@@ -116,6 +130,33 @@ class ProviderSettingsStore:
             raise ServiceError('请先在 API 设置保存 Sync API Key，或关闭口型。')
         return {**payload, 'cloud': {**options, 'region': saved.region, 'minimax_key': saved.minimax_key,
                                      'sync_key': saved.sync_key if sync else None}}
+
+    def openrouter_ai(self) -> dict:
+        """Saved OpenRouter copy model for jobs that accept an `ai` block; empty when nothing is saved."""
+        saved = self.load()
+        if not saved.openrouter_key:
+            return {}
+        return {'copy_provider': 'openrouter', 'copy_key': saved.openrouter_key.get_secret_value(),
+                'copy_api': 'https://openrouter.ai/api/v1', 'copy_model': saved.openrouter_model}
+
+    def use_openrouter(self, payload: dict) -> dict:
+        """Fill a missing `ai` block or an empty `ai.copy_key` from the saved OpenRouter key.
+
+        A request that names another provider, or carries a typed key, is left untouched.
+        """
+        ai = payload.get('ai')
+        if ai is None:
+            ai = {}
+        if not isinstance(ai, dict):
+            return payload
+        provider = str(ai.get('copy_provider') or 'openrouter')
+        if provider != 'openrouter' or str(ai.get('copy_key') or '').strip():
+            return payload
+        saved = self.openrouter_ai()
+        if not saved:
+            return payload
+        return {**payload, 'ai': {**saved, 'copy_api': ai.get('copy_api') or saved['copy_api'],
+                                  'copy_model': str(ai.get('copy_model') or '').strip() or saved['copy_model']}}
 
     def use_minimax(self, payload: dict) -> dict:
         ai = payload.get('ai')

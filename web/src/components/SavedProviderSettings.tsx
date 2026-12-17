@@ -33,6 +33,8 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
   const [regionEdit, setRegionEdit] = useState<ProviderStatus['region']>();
   const [minimax, setMinimax] = useState('');
   const [sync, setSync] = useState('');
+  const [openrouter, setOpenrouter] = useState('');
+  const [openrouterModel, setOpenrouterModel] = useState<string | null>(null);
   const [volc, setVolc] = useState<Record<VolcField, string>>({
     volc_access_key: '', volc_secret_key: '', volc_sts_token: '', volc_app_id: '',
     rtc_app_id: '', rtc_app_key: '', volc_role_url: '',
@@ -45,6 +47,8 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
   const requiresNewKey = regionChanged && status.minimax && !minimax.trim();
   const volcDirty = VOLC_FIELDS.some(({ key }) => volc[key].trim());
   const volcAnySaved = VOLC_FIELDS.some(({ key }) => status?.[key]);
+  const model = openrouterModel ?? status?.openrouter_model ?? '';
+  const openrouterDirty = openrouter.trim() !== '' || (!!status && model !== status.openrouter_model);
 
   async function save(update: ProviderUpdate) {
     setBusy(true);
@@ -54,6 +58,8 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
       onSaved(await providerSettings(token, update));
       if ('minimax_key' in update) setMinimax('');
       if ('sync_key' in update) setSync('');
+      if ('openrouter_key' in update) setOpenrouter('');
+      setOpenrouterModel(null);
       const clearedVolc = VOLC_FIELDS.filter(({ key }) => key in update);
       if (clearedVolc.length > 0) {
         setVolc((prev) => {
@@ -73,7 +79,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
 
   return <form className="space-y-3 border-y py-4" onSubmit={e => {
     e.preventDefault();
-    if (!status || busy || requiresNewKey || (!minimax.trim() && !sync.trim() && !volcDirty && !regionChanged)) return;
+    if (!status || busy || requiresNewKey || (!minimax.trim() && !sync.trim() && !volcDirty && !regionChanged && !openrouterDirty)) return;
     const volcUpdate: ProviderUpdate = {};
     for (const { key } of VOLC_FIELDS) {
       const value = volc[key].trim();
@@ -81,6 +87,8 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
     }
     void save({ ...(regionChanged && { region }),
       ...(minimax.trim() && { minimax_key: minimax.trim() }), ...(sync.trim() && { sync_key: sync.trim() }),
+      ...(openrouter.trim() && { openrouter_key: openrouter.trim() }),
+      ...(openrouterDirty && { openrouter_model: model.trim() }),
       ...volcUpdate });
   }}>
     <h3 className="text-sm font-semibold">云端媒体 API</h3>
@@ -115,6 +123,24 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
         {status?.sync && <Button type="button" size="sm" variant="ghost"
           onClick={() => void save({ sync_key: null })}>清除 Sync 密钥</Button>}
       </div>
+      <div className="space-y-1.5 border-t pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-xs" htmlFor="saved-openrouter-key">OpenRouter API Key</Label>
+          <span className="text-xs text-muted-foreground">{status?.openrouter ? '已保存' : '未配置'}</span>
+        </div>
+        <p className="text-[11px] leading-4 text-muted-foreground">用于 AI 直播切片的「AI 复评」，也可作为文案服务的云端密钥。保存后刷新页面仍可用。</p>
+        <Input id="saved-openrouter-key" type="password" size="sm" autoComplete="new-password" maxLength={2048}
+          value={openrouter} onChange={e => setOpenrouter(e.target.value)}
+          placeholder={status?.openrouter ? '留空保留；填写可替换' : '粘贴 OpenRouter 密钥（sk-or-v1-…）'} />
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Label className="text-xs" htmlFor="saved-openrouter-model">模型 ID（选填）</Label>
+          <span className="text-xs text-muted-foreground">留空用 z-ai/glm-5.3-flash</span>
+        </div>
+        <Input id="saved-openrouter-model" size="sm" autoComplete="off" spellCheck={false} maxLength={128}
+          value={model} onChange={e => setOpenrouterModel(e.target.value)} placeholder="z-ai/glm-5.3-flash" />
+        {status?.openrouter && <Button type="button" size="sm" variant="ghost"
+          onClick={() => void save({ openrouter_key: null })}>清除 OpenRouter 密钥</Button>}
+      </div>
       {VOLC_FIELDS.map(({ key, label, placeholder, hint }) => (
         <div className="space-y-1.5" key={key}>
           <div className="flex items-center justify-between gap-2">
@@ -133,7 +159,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
           rtc_app_id: null, rtc_app_key: null, volc_role_url: null,
         })}>清除火山数字人配置</Button>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={requiresNewKey || (!minimax.trim() && !sync.trim() && !volcDirty && !regionChanged)}>
+        <Button type="submit" size="sm" disabled={requiresNewKey || (!minimax.trim() && !sync.trim() && !volcDirty && !regionChanged && !openrouterDirty)}>
           {busy ? '保存中…' : '保存到本机'}
         </Button>
         {!status && !error && <p role="status" className="text-xs text-muted-foreground">正在读取设置…</p>}

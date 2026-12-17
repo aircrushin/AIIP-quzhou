@@ -240,11 +240,11 @@ export function buildAnalyzePayload(
   aiRerank: LiveAiRerankMode,
   ai: LiveAiConfig | undefined,
 ): LiveAnalyzePayload {
-  const useAi = aiRerank === 'model' && Boolean(ai?.copy_key.trim());
+  // `ai` is omitted when the key lives only on this Mac: the backend fills it from saved settings.
   return {
     source_id: sourceId,
     target_count: targetCount,
-    ...(useAi && ai ? { ai_rerank: 'model' as const, ai } : {}),
+    ...(aiRerank === 'model' ? { ai_rerank: 'model' as const, ...(ai?.copy_key.trim() ? { ai } : {}) } : {}),
   };
 }
 

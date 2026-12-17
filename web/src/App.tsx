@@ -433,6 +433,10 @@ export default function App() {
                   copy_model: settings.copy_model,
                   copy_key: settings.copy_key,
                 }}
+                savedOpenrouter={{
+                  configured: savedProviders?.openrouter === true,
+                  model: savedProviders?.openrouter_model ?? '',
+                }}
                 onOpenSettings={() => { window.location.hash = 'settings'; }}
                 onSelectCampaign={openCampaign}
               />

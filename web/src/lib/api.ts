@@ -117,6 +117,7 @@ export const previewShots = (payload: ReturnType<typeof planPayload>, token: str
 export const planShots = (payload: ReturnType<typeof planPayload>, token: string, reviewed?: string) => chatRequest<Reply>('plan', payload, token, reviewed);
 export type ProviderStatus = {
   region: 'cn' | 'global'; minimax: boolean; sync: boolean; volc: boolean;
+  openrouter: boolean; openrouter_model: string;
   volc_access_key: boolean; volc_secret_key: boolean; volc_sts_token: boolean; volc_app_id: boolean;
   rtc_app_id: boolean; rtc_app_key: boolean; volc_role_url: boolean;
 };
@@ -124,6 +125,8 @@ export type ProviderUpdate = {
   region?: ProviderStatus['region'];
   minimax_key?: string | null;
   sync_key?: string | null;
+  openrouter_key?: string | null;
+  openrouter_model?: string;
   volc_access_key?: string | null;
   volc_secret_key?: string | null;
   volc_sts_token?: string | null;

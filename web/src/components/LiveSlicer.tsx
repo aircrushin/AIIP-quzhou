@@ -65,6 +65,8 @@ import {
 export interface LiveSlicerProps {
   token: string;
   aiSettings?: LiveAiConfig;
+  /** OpenRouter key saved on this Mac through the settings page (never sent from the browser). */
+  savedOpenrouter?: { configured: boolean; model: string };
   onOpenSettings?: () => void;
   onSelectCampaign?: (campaignId: string) => void;
 }
@@ -86,7 +88,7 @@ const TIMELINE_SWATCHES = [
 
 const TARGET_COUNT_OPTIONS = [3, 4, 6];
 
-export function LiveSlicer({ token, aiSettings, onOpenSettings, onSelectCampaign }: LiveSlicerProps) {
+export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings, onSelectCampaign }: LiveSlicerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [sources, setSources] = useState<LiveSource[]>([]);
@@ -94,9 +96,11 @@ export function LiveSlicer({ token, aiSettings, onOpenSettings, onSelectCampaign
   const [selectedSourceId, setSelectedSourceId] = useState<string>(DEMO_LIVE_SOURCE_ID);
   const [targetCount, setTargetCount] = useState<number>(4);
   const [aiRerank, setAiRerank] = useState<LiveAiRerankMode>('rules');
-  const aiReady = Boolean(
-    aiSettings?.copy_key.trim() && aiSettings.copy_provider === 'openrouter',
-  );
+  const hasFormKey = Boolean(aiSettings?.copy_key.trim() && aiSettings.copy_provider === 'openrouter');
+  const aiReady = hasFormKey || Boolean(savedOpenrouter?.configured);
+  const aiModelLabel = hasFormKey
+    ? aiSettings?.copy_model || 'OpenRouter 默认（z-ai/glm-5.3-flash）'
+    : savedOpenrouter?.model || 'OpenRouter 默认（z-ai/glm-5.3-flash）';
 
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<LiveAnalyzeResult | null>(null);
@@ -206,7 +210,7 @@ export function LiveSlicer({ token, aiSettings, onOpenSettings, onSelectCampaign
 
     try {
       const result = await analyzeLiveSource(
-        buildAnalyzePayload(sourceId, count, aiRerank, aiSettings),
+        buildAnalyzePayload(sourceId, count, aiRerank, hasFormKey ? aiSettings : undefined),
         token,
       );
       setSelectedSourceId(sourceId);
@@ -516,8 +520,8 @@ export function LiveSlicer({ token, aiSettings, onOpenSettings, onSelectCampaign
                   disabled={!aiReady}
                   title={
                     aiReady
-                      ? `用 OpenRouter（${aiSettings?.copy_model || '默认模型'}）复评候选窗口`
-                      : '请先在设置中把文案服务切换为 OpenRouter 并填写密钥'
+                      ? `用 OpenRouter（${aiModelLabel}）复评候选窗口`
+                      : '请先在设置页填写并保存 OpenRouter 密钥'
                   }
                   onClick={() => setAiRerank('model')}
                   className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
@@ -531,11 +535,10 @@ export function LiveSlicer({ token, aiSettings, onOpenSettings, onSelectCampaign
                 </button>
               </div>
 
-              {aiRerank === 'model' && aiSettings?.copy_model ? (
-                <span className="text-[11px] text-muted-foreground">模型：{aiSettings.copy_model}</span>
-              ) : null}
-              {aiRerank === 'model' && !aiSettings?.copy_model ? (
-                <span className="text-[11px] text-muted-foreground">模型：OpenRouter 默认（z-ai/glm-5.3-flash）</span>
+              {aiRerank === 'model' ? (
+                <span className="text-[11px] text-muted-foreground">
+                  模型：{aiModelLabel}{!hasFormKey ? ' · 使用本机已保存密钥' : ''}
+                </span>
               ) : null}
               {!aiReady && onOpenSettings ? (
                 <button

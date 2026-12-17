@@ -100,7 +100,7 @@ test('buildSliceCopyText appends missing hashtags and AI disclosure without dupl
   assert.equal(existing.split('#衢州鸭头').length - 1, 1);
 });
 
-test('buildAnalyzePayload only sends the ai block when OpenRouter rerank is enabled', () => {
+test('buildAnalyzePayload asks for model rerank even when the key is only saved on this Mac', () => {
   const ai = { copy_provider: 'openrouter', copy_api: 'https://openrouter.ai/api/v1', copy_model: 'z-ai/glm-5.3-flash', copy_key: 'sk-or-v1-x' };
   assert.deepEqual(buildAnalyzePayload('demo:quyouli_live_replay', 4, 'rules', ai), {
     source_id: 'demo:quyouli_live_replay', target_count: 4,
@@ -108,10 +108,11 @@ test('buildAnalyzePayload only sends the ai block when OpenRouter rerank is enab
   assert.deepEqual(buildAnalyzePayload('demo:quyouli_live_replay', 3, 'model', ai), {
     source_id: 'demo:quyouli_live_replay', target_count: 3, ai_rerank: 'model', ai,
   });
-  assert.deepEqual(buildAnalyzePayload('upload:x', 4, 'model', { ...ai, copy_key: '  ' }), {
-    source_id: 'upload:x', target_count: 4,
-  });
+  // 密钥只保存在本机时，请求仍要声明 AI 复评，但不把密钥放进请求体
   assert.deepEqual(buildAnalyzePayload('upload:x', 4, 'model', undefined), {
-    source_id: 'upload:x', target_count: 4,
+    source_id: 'upload:x', target_count: 4, ai_rerank: 'model',
+  });
+  assert.deepEqual(buildAnalyzePayload('upload:x', 4, 'model', { ...ai, copy_key: '  ' }), {
+    source_id: 'upload:x', target_count: 4, ai_rerank: 'model',
   });
 });
