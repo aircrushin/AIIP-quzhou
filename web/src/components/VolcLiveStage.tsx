@@ -14,7 +14,12 @@ interface VolcLiveStageProps {
 
 type ConnectionState = 'idle' | 'connecting' | 'live';
 
-const SPEAKER = 'saturn_zh_female_aojiaonvyou_tob';
+// 衢有礼音色：豆包实时语音 2.0「温柔文雅」，气质偏古典、柔和，贴合江南文旅讲解。
+// 注意只能填 S2S 音色（saturn_* / ICL_uranus_*），TTS 合成音色（mars_* / moon_*）会报 InvalidSpeaker。
+const SPEAKER = 'ICL_uranus_zh_female_wenrouwenya_tob';
+// 语速略放慢、音量略抬，让讲解更从容；取值范围 [-50, 100]。
+const SPEECH_RATE = -4;
+const LOUDNESS_RATE = 4;
 // Avatar SDK loops actionList while the avatar is not speaking. Leave it
 // empty so 衢有礼 holds a still, smiling idle pose between turns instead of
 // cycling through gestures or breathing loops.
@@ -84,8 +89,8 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
         avatarImageUrl: config.avatar_image_url,
         speaker: SPEAKER,
         userPrompt: config.default_system_prompt,
-        speechRate: 0,
-        loudnessRate: 0,
+        speechRate: SPEECH_RATE,
+        loudnessRate: LOUDNESS_RATE,
         enableWebsearch: false,
         actionList: ACTIONS,
       });
