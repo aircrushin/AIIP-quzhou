@@ -7,7 +7,7 @@
 | --- | --- |
 | Project Name | quyouli_finals_ppt_20261217 |
 | Canvas Format | ppt169 (16:9, 1920×1080) |
-| Page Count | 10 |
+| Page Count | 9 |
 | Primary Language | zh-CN |
 | Target Audience | 衢州文旅 AIIP 大赛决赛评委（3–5 人，现场投屏），以及赛后翻阅的项目评审 |
 | Communication Intent | 先让评委记住「衢有礼」这个人，再让她便宜、可挂载、24 小时在线的能力依次落地：说服（形象）→ 相信（成本）→ 认可（可调用性）→ 期待（实时互动） |
@@ -17,7 +17,7 @@
 | Artifact Afterlife | 评审存档 + 答辩补充材料，后续可复用为招商/政务汇报底稿 |
 | Reading Mode | presentation |
 | Content Strategy | balanced（贴近大纲，不扩写新事实；技术口径按大纲中的「现场口径」如实表述） |
-| Design Style | 深色 + 亮色交替：封面/形象页/直播页走青瓷黛深色舞台；问题页/成本页/Skill 页/收尾页走宣纸暖白亮色；朱砂红只做点睛 |
+| Design Style | 深色 + 亮色交替：封面/形象页/直播页走青瓷黛深色舞台；问题页/成本页/收尾页走宣纸暖白亮色；朱砂红只做点睛 |
 | AI Image Acquisition Path | not applicable（全部使用仓库内已有形象图与成品拼图，不生成新图） |
 | Generation Mode | continuous |
 | Spec Refinement | disabled |
@@ -45,7 +45,7 @@
 - **Mode Behavior**: 封面与形象页用 showcase 的「视觉主导、一句定调」打开；第 02 页用 narrative 的张力（三个卡点）把评委带入问题；第 03 页后转入 showcase 的逐点揭示节奏，每页只回答一个问题（她是谁 / 她多快 / 她多便宜 / 她怎么被调用 / 她何时在线）；第 10 页回到 showcase 的收束定调。标题写成短句或一个断言，不写「关于××的说明」。
 - **Visual style**: custom
 - **Visual Style References**: photo-editorial, editorial
-- **Visual Style Behavior**: 形象主导页（01/03/09）用 photo-editorial 的整幅或大块图像压住版面，文字走窄栏与角标；信息页（02/04/05/06/07/08/10）用 editorial 的栏线与踢脚字（kicker）建立层级，标题用宋体衬线、正文用黑体无衬线，靠栏线、编号和细规则分隔内容，不堆圆角卡片。深色页用青瓷黛铺底，朱砂红只用于强调词、编号和关键数字；亮色页用宣纸暖白铺底，青瓷黛做文字与深色块。整套不加投影与发光，用色块和留白区分层级。
+- **Visual Style Behavior**: 形象主导页（01/03/08）用 photo-editorial 的整幅或大块图像压住版面，文字走窄栏与角标；信息页（02/04/05/06/07/09）用 editorial 的栏线与踢脚字（kicker）建立层级，标题用宋体衬线、正文用黑体无衬线，靠栏线、编号和细规则分隔内容，不堆圆角卡片。深色页用青瓷黛铺底，朱砂红只用于强调词、编号和关键数字；亮色页用宣纸暖白铺底，青瓷黛做文字与深色块。整套不加投影与发光，用色块和留白区分层级。
 
 ### Color Scheme
 
@@ -114,16 +114,16 @@
 | `tabler-outline/palette` | 形象页：配色与设计细节 |
 | `tabler-outline/coin-yuan` | 成本页：单条视频成本 |
 | `tabler-outline/clock-24` | 成本页 / 直播页：时长与 24 小时 |
-| `tabler-outline/package` | Skill 页：技能包 |
-| `tabler-outline/plug-connected` | MCP 页：可调用连接 |
-| `tabler-outline/shield-check` | Skill 页：四条合规红线 |
+| `tabler-outline/package` | Skill + MCP 页：技能包 |
+| `tabler-outline/plug-connected` | Skill + MCP 页：可调用连接 |
+| `tabler-outline/shield-check` | Skill + MCP 页：四条合规红线 |
 | `tabler-outline/hours-24` | 直播页：24 小时在线 |
 | `tabler-outline/message-chatbot` | 帝王蟹页：@衢有礼 |
-| `tabler-outline/video` | 直播页 / 切片页：视频与直播 |
+| `tabler-outline/video` | 直播页实录视频占位 / 切片页：视频与直播 |
 | `tabler-outline/server` | 成本页：本地推理 |
 | `tabler-outline/device-desktop` | 帝王蟹页：网页工作台 |
 | `tabler-outline/broadcast` | 直播页：推流与广播 |
-| `tabler-outline/hand-stop` | MCP 页：渲染需人工确认 |
+| `tabler-outline/hand-stop` | Skill + MCP 页：渲染需人工确认 |
 | `tabler-outline/brush` | 形象页：形象设计 |
 | `tabler-outline/sparkles` | 收尾页：AI 辅助生成标识 |
 
@@ -180,7 +180,7 @@
 - **Core message**: 同一张母版锚定四个无缝动作，按字幕语义自动编排；一次策划产出抖音、小红书、视频号、B 站、公众号、微博六端
 - **Content**: 动作：作揖迎客 / 摊掌讲解 / 侧身引荐 / 自然待机。证据：小红书 5 图 3:4 套图横向拼图；直播切片 4 条 9:16 高光封面。3D 版小图作为可衍生的注脚。
 
-### Part 2: 能力四点（P05–P09）
+### Part 2: 能力锚点（P05–P08）
 
 #### Slide 05 - 本地跑，成本几乎为零
 
@@ -192,23 +192,15 @@
 - **Visualization**: table/comparison_matrix
 - **Native-ready**: cost-compare-table=yes
 
-#### Slide 06 - 她能被挂载：一个 Skill 包
+#### Slide 06 - Skill 挂载，MCP 调用
 
-- **Audience move**: 认为她是个人作品 → 理解她能作为 Skill 被任何团队挂载
-- **Relationships**: parent（技能包 → 人格参考 / 在地知识 / 动作实景 / 平台规格 / 合规红线）· order（导入三步）
-- **Title**: 她能被挂载：一个 Skill 包
-- **Core message**: 零外部依赖的技能包，挂载即继承她的口吻与四条红线
-- **Content**: 结构：SKILL.md + persona / quzhou-guide / actions-and-scenes / platforms 四份参考 + studio_bridge 脚本。四条红线：惠民政策须附官方公告；鲜辣美食须标辣度与解辣搭子；史实与传说分清；保留「AI 数字人辅助生成」标识。导入三种：私有 Skill Hub 上传 zip、帝王蟹对话导入文件夹、OpenClaw 挂载到 ~/.openclaw/skills。
+- **Audience move**: 认为她是个人作品 → 理解她能作为 Skill 被任何团队挂载，并能经 MCP 在本机工坊真出片
+- **Relationships**: parent（技能包 → 人格参考 / 在地知识 / 动作实景 / 平台规格）· order（出题 → 分镜 → 确认 → 渲染 → 回看）· link（帝王蟹 ↔ MCP ↔ 本机工坊共用渲染队列）
+- **Title**: Skill 挂载，MCP 调用
+- **Core message**: 一个零外部依赖的 Skill 包挂载即继承她的口吻与四条红线；7 个 MCP 工具把帝王蟹的对话直接接到本机工坊，渲染必须人工确认
+- **Content**: 左：skills/quyouli-ip 结构（SKILL.md + persona / quzhou-guide / actions-and-scenes / platforms + studio_bridge 脚本）；三种导入（私有 Skill Hub 上传 zip、帝王蟹对话导入文件夹、OpenClaw 挂载到 ~/.openclaw/skills）。右：流水线五步（@衢有礼 出题 → studio_storyboard 排分镜 → 人工确认 → studio_render（confirmed:true）→ studio_job 回看）；7 个工具 overview / plan_copy / storyboard / render / job / campaigns / campaign；须与工坊同机运行。底部亮色带：四条合规红线（惠民政策须附官方公告；鲜辣美食须标辣度与解辣搭子；史实与传说分清；保留「AI 数字人辅助生成」标识）+ 渲染必须确认。
 
-#### Slide 07 - 她能被调用：MCP 打通工坊
-
-- **Audience move**: 不知道 Skill 如何真正干活 → 看见 MCP 工具和一条完整流水线
-- **Relationships**: order（出题 → 分镜 → 确认 → 渲染 → 回看）· link（帝王蟹 ↔ MCP ↔ 本机工坊共用渲染队列）
-- **Title**: 她能被调用：MCP 打通工坊
-- **Core message**: 7 个 MCP 工具把帝王蟹的对话直接接到本机工坊的编排、渲染队列和作品库，渲染必须人工确认
-- **Content**: 流水线五步：@衢有礼 出题 → studio_storyboard 排分镜 → 人工确认 → studio_render（confirmed:true）→ studio_job / studio_campaign 回看。工具：overview / plan_copy / storyboard / render / job / campaigns / campaign。约束：必须与工坊同机运行。
-
-#### Slide 08 - 帝王蟹里 @衢有礼，30 秒接单
+#### Slide 07 - 帝王蟹里 @衢有礼，30 秒接单
 
 - **Audience move**: 觉得需要写代码才能用 → 看见在飞书 / 钉钉群里一句话就能接单
 - **Relationships**: contrast（三个演示脚本各打一个卖点：接单 / 商户授权 / 合规纠偏）
@@ -216,17 +208,17 @@
 - **Core message**: 评委现场出题，小礼当场给出可执行的分镜、合规提示和工坊预览
 - **Content**: 演示一（接单）：@衢有礼 降温了，帮柯城拍一条 30 秒抖音推水亭门夜游配烤饼和鸭头 → 输出作揖开场 + 动作 ID + 微辣提示 + 工坊链接。演示二（授权）：常山胡柚合作社挂载 Skill 写小红书种草 → 商户零提示词继承正版口吻。演示三（纠偏）：全免费口播 → 自动改写为「以衢州文旅官方最新公告为准」。
 
-#### Slide 09 - 24 小时在线：她听得见，也答得上
+#### Slide 08 - 24 小时在线：她听得见，也答得上
 
 - **Audience move**: 把数字人当成录播视频 → 知道她是实时会话，能听、能答、口型实时驱动
 - **Relationships**: none
 - **Title**: 24 小时在线：她听得见，也答得上
 - **Core message**: 火山 FlowAct-R1 实时数字人：RTC 音频驱动，每一句口型实时生成；LiveTalking 提供 24h 常驻直播间方案
-- **Content**: 主断言「她听得见你，回答你，每一句口型都实时驱动」。能力：麦克风实时对话 / 10 组动作提示（招手、比心、比耶、聆听呼吸等）/ 水亭门、孔氏南宗家庙、烂柯山、江郎山、龙游石窟、三头一掌 六个常驻话题。注脚：「FlowAct-R1 为实时对话会话；24h 常驻直播间方案来自 LiveTalking，尚未做连续 24 小时验收。」主图用写实形象或直播页构图。
+- **Content**: 主断言「她听得见你，回答你，每一句口型都实时驱动」。能力：麦克风实时对话 / 10 组动作提示（招手、比心、比耶、聆听呼吸等）/ 水亭门、孔氏南宗家庙、烂柯山、江郎山、龙游石窟、三头一掌 六个常驻话题。注脚：「FlowAct-R1 为实时对话会话；24h 常驻直播间方案来自 LiveTalking，尚未做连续 24 小时验收。」中部留 16:9 实录视频占位框（主讲人自行录制后插入），右缘为写实形象。
 
-### Part 3: 收束（P10）
+### Part 3: 收束（P09）
 
-#### Slide 10 - 从一条视频，到一座城的 IP
+#### Slide 09 - 从一条视频，到一座城的 IP
 
 - **Audience move**: 看完能力 → 知道怎么落地，并记住她是谁
 - **Closing impact**: 三层挂载路径收束 + 一句她自己的话「南孔圣地，衢州有礼，我在衢州等你来」

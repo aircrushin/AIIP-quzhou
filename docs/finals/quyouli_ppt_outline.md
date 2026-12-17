@@ -1,6 +1,6 @@
 # 《一揖有礼，她把衢州讲给天下》｜衢有礼决赛路演 PPT 大纲
 
-**5 分钟 · 10 页 · 16:9 · 1920×1080**
+**5 分钟 · 9 页 · 16:9 · 1920×1080**
 **主线**：先看见她（形象）→ 再相信她便宜好用（本地性价比）→ 再看见她能被人调用（Skill / MCP / 帝王蟹）→ 最后看见她 24 小时在线（实时互动直播）。
 
 | 页 | 标题 | 讲什么 | 证据 / 素材 | 时长 |
@@ -10,11 +10,10 @@
 | 03 | 她是谁：一个能被认出的衢州人 | **重头页**。左侧主图，右侧三色（南孔青瓷黛 #1C3D3A / 有礼朱砂红 #B83B2A / 烂柯流金 #C99A4E）+ 四个标志细节（宋韵轻衫水亭门暗纹、黑白子玉簪、胡柚香囊、作揖礼）+ 一句人格定位 | `config/ip_persona.yaml`、`IP主形象_衢有礼_写实版.png` | 45s |
 | 04 | 形象不止一张图：四动作 × 六端 | 4 组无缝动作（作揖 / 讲解 / 引荐 / 待机）由字幕语义自动编排；同一形象产出抖音 9:16、小红书 3:4 五图、视频号、B 站 16:9、公众号、微博 | `assets/avatar/actions/`、小红书套图全览、六端成品 | 30s |
 | 05 | 本地跑，成本几乎为零 | 对比表：单条视频 ¥5,000–15,000 → ¥0（API 边际成本）；六端全案 3–5 天 → 3–6 分钟；改配乐换实景 → recompose 约 20 秒。注脚写清口径：跑在已有 RTX 4060 Ti + 开源模型上，不含硬件折旧与电费 | README 第 2 节、`config/runtime.yaml` | 40s |
-| 06 | 她能被挂载：一个 Skill 包 | `skills/quyouli-ip/` 自包含结构（SKILL.md + 4 份参考 + 桥接脚本）；四条合规红线（惠民政策 / 辣度提示 / 史实边界 / AIGC 标识）；三种导入：私有 Skill Hub 上传 zip、导入文件夹、OpenClaw 挂载 | `skills/quyouli-ip/`、`docs/clawhive-skill.md` | 40s |
-| 07 | 她能被调用：MCP 打通工坊 | 一张流水线图：出题 → 分镜 → 确认 → 工坊渲染 → 作品回看；7 个 MCP 工具（overview / plan_copy / storyboard / render(confirmed) / job / campaigns / campaign）；渲染必须人工确认 | `skills/quyouli-ip/mcp.json`、`src/quzhou_ip/studio_mcp.py` | 35s |
-| 08 | 帝王蟹里 @衢有礼，30 秒接单 | 现场演示脚本 3 组：降温接单拍抖音、商户挂载写小红书、「全免费」拦截纠偏（企业安全卖点） | `docs/clawhive-skill.md` 第 4 节 | 45s |
-| 09 | 24 小时在线：她听得见，也答得上 | 火山 FlowAct-R1 实时数字人：RTC 音频驱动、实时口型、10 组动作提示；小字注脚：LiveTalking 提供 24h 常驻直播间方案（未做 24h 连续运行验收） | `engines/volc_live.py`、`VolcLiveStage.tsx` | 40s |
-| 10 | 落地：从一条视频到一座城的 IP | 文旅局 / 六县市区 / 商户三层挂载路径 + 收束口号「南孔圣地，衢州有礼，我在衢州等你来」 | README、`docs/clawhive-skill.md` | 25s |
+| 06 | Skill 挂载，MCP 调用 | **重头页**。左：`skills/quyouli-ip/` 自包含结构（SKILL.md + 4 份参考 + 桥接脚本）与三种导入（私有 Skill Hub 上传 zip、导入文件夹、OpenClaw 挂载）；右：流水线 出题 → 分镜 → 确认 → 工坊渲染 → 回看 + 7 个 MCP 工具（render 必须 confirmed）；底部亮色带：四条合规红线（惠民政策 / 辣度提示 / 史实边界 / AIGC 标识）+ 渲染必须人工确认 | `skills/quyouli-ip/`、`skills/quyouli-ip/mcp.json`、`docs/clawhive-skill.md` | 35s |
+| 07 | 帝王蟹里 @衢有礼，30 秒接单 | 现场演示脚本 3 组：降温接单拍抖音、商户挂载写小红书、「全免费」拦截纠偏（企业安全卖点） | `docs/clawhive-skill.md` 第 4 节 | 45s |
+| 08 | 24 小时在线：她听得见，也答得上 | 火山 FlowAct-R1 实时数字人：RTC 音频驱动、实时口型、10 组动作提示；**中部预留 16:9 实录视频占位框（主讲人自行录制后插入，约 30s）**；小字注脚：LiveTalking 提供 24h 常驻直播间方案（未做 24h 连续运行验收） | `engines/volc_live.py`、`VolcLiveStage.tsx`、主讲人实录 | 40s（含视频） |
+| 09 | 落地：从一条视频到一座城的 IP | 文旅局 / 六县市区 / 商户三层挂载路径 + 收束口号「南孔圣地，衢州有礼，我在衢州等你来」 | README、`docs/clawhive-skill.md` | 25s |
 
 ## 现场口径（答辩备用）
 

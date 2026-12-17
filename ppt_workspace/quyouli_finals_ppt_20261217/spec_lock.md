@@ -67,7 +67,6 @@
 - P07: dense
 - P08: dense
 - P09: breathing
-- P10: anchor
 
 ## pptx_structure
 - mode: flat
