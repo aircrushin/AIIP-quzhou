@@ -75,7 +75,7 @@
 - **Title stack**: `SimSun, Cambria`
 - **Body stack**: `Microsoft YaHei, Arial`
 - **Data stack**: `Cambria, SimSun`
-- **Data rationale**: 成本数字（¥0 / ¥5,000–15,000）与时长（3–6 分钟 / 20 秒）需要用有旧式数字的衬线体做对比，避免数字与中文正文同粗细、同气质。
+- **Data rationale**: 成本数字（≈¥0.01 / ¥5,000–15,000）与时长（3–6 分钟 / 20 秒）需要用有旧式数字的衬线体做对比，避免数字与中文正文同粗细、同气质。
 
 ### Font Size Hierarchy
 
@@ -187,8 +187,8 @@
 - **Audience move**: 怀疑「AI 便宜」是营销话术 → 接受三条实测口径，并知道边界
 - **Relationships**: contrast（传统外拍 vs 衢有礼工坊，三项并列）
 - **Title**: 本地跑，成本几乎为零
-- **Core message**: API 边际成本 ¥0、六端全案 3–6 分钟、改配乐换实景约 20 秒；跑在已有 RTX 4060 Ti 与本机 Mac 上
-- **Content**: 对照表三行：单条视频制作成本 ¥5,000–15,000 → ¥0；六平台全案 3–5 天 → 3–6 分钟；改配乐换实景 → recompose 约 20 秒。注脚：「¥0 指 API 边际成本，不含硬件折旧与电费；3–6 分钟为文档记载的最好成绩。」
+- **Core message**: 单条 30 秒视频 API 成本 ≈¥0.01（仅云端 TTS）、六端全案 3–6 分钟、改配乐换实景约 20 秒；跑在已有 RTX 4060 Ti 与本机 Mac 上
+- **Content**: 对照表三行：单条视频制作成本 ¥5,000–15,000 → ≈¥0.01（仅 TTS），降本 99.9%+；六平台全案 3–5 天 → 3–6 分钟；改配乐换实景 → recompose 约 20 秒。注脚：「单条 30 秒、约 100 字口播；MiniMax speech-2.8-hd 官方价约 ¥0.10 / 千字；口型、配乐与合成本地完成，不计 API；硬件折旧与电费未计入；也可切 edge_tts 或系统语音，口播 API 为 ¥0。」
 - **Visualization**: table/comparison_matrix
 - **Native-ready**: cost-compare-table=yes
 

@@ -84,4 +84,4 @@
 - `mask`, `<style>`, `class`, external CSS, `<foreignObject>`, `textPath`, `@font-face`, `<animate*>`, `<set>`, `<script>` / event attributes, `<iframe>`
 - HTML named entities in text; write typography as raw Unicode and escape XML reserved characters
 - 不要用投影和发光 (user)
-- 不写未经核实的数字：¥0 指 API 边际成本；3–6 分钟为文档最好成绩；FlowAct-R1 不是 24h 连续直播 (user)
+- 不写未经核实的数字：单条成本 ≈¥0.01 仅指云端 TTS（约 100 字 × ¥0.10/千字）；3–6 分钟为文档最好成绩；FlowAct-R1 不是 24h 连续直播 (user)
