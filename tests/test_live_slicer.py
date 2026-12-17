@@ -429,6 +429,34 @@ def test_analyze_with_ai_rerank_applies_model_scores(tmp_path: Path, monkeypatch
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="requires FFmpeg")
+def test_analyze_with_ai_rerank_prefers_judged_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """未送评候选保留原始规则分，不能把复评后压分的候选挤出 Top-N。"""
+    from quzhou_ip import live_highlight_ai
+
+    source_id = _campaign_source_with_srt(tmp_path, AI_SRT)
+
+    def fake_post(url, timeout, headers, **kwargs):  # mirror httpx.post's keyword call
+        windows = _sent_windows(kwargs["json"])
+        return _ai_reply([
+            {"id": idx, "score": 62, "hook": 18, "tourism": 22, "rhythm": 12, "engagement": 10,
+             "category": "鲜辣种草", "title": f"大模型标题{idx}", "reason": f"大模型理由{idx}", "complete": True}
+            for idx in range(len(windows))
+        ])
+
+    monkeypatch.setattr(live_highlight_ai.httpx, "post", fake_post)
+    analyzed = analyze_livestream(
+        tmp_path,
+        {"source_id": source_id, "target_count": 2, "min_sec": 5, "max_sec": 10,
+         "ai_rerank": "model", "ai": AI_BLOCK},
+    )
+    assert analyzed["ai_rerank"]["status"] == "model"
+    assert len(analyzed["slices"]) == 2
+    # 模型给出 62 分后混合分约 75，仍低于未送评候选的原始规则分，但必须优先入选。
+    assert all("ai_score" in sl and sl["ai_score"] == 62 for sl in analyzed["slices"])
+    assert all(sl["hook_title"].startswith("大模型标题") for sl in analyzed["slices"])
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="requires FFmpeg")
 def test_analyze_with_ai_rerank_falls_back_on_upstream_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import httpx
 

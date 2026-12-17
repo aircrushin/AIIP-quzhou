@@ -136,14 +136,48 @@ def test_judge_windows_sends_request_and_returns_usage(monkeypatch: pytest.Monke
     assert captured["headers"]["Authorization"] == f"Bearer {KEY}"
     assert captured["body"]["response_format"] == {"type": "json_object"}
     assert captured["body"]["model"] == "z-ai/glm-5.3-flash"
+    assert captured["body"]["max_tokens"] == ai.MAX_OUTPUT_TOKENS
+    assert captured["body"]["reasoning"] == {"effort": "low", "exclude": True}
     assert outcome["judged"][0]["score"] == 91
     assert outcome["usage"]["prompt_tokens"] == 1200
 
 
-def _reply_response(windows: list[dict]) -> httpx.Response:
-    body = {"choices": [{"message": {"content": json.dumps({"windows": windows}, ensure_ascii=False)}}],
+def _reply_response(windows: list[dict], finish_reason: str = "stop", content: str | None = None) -> httpx.Response:
+    body = {"choices": [{"message": {"content": content if content is not None else json.dumps({"windows": windows}, ensure_ascii=False)},
+                         "finish_reason": finish_reason}],
             "usage": {"prompt_tokens": 1200, "completion_tokens": 300}}
     return httpx.Response(200, json=body, request=httpx.Request("POST", f"{API}/chat/completions"))
+
+
+def test_judge_windows_retries_once_when_upstream_truncates(monkeypatch: pytest.MonkeyPatch) -> None:
+    replies = iter([
+        _reply_response([], finish_reason="length", content='{"windows":[{"id":0,'),
+        _reply_response([{"id": 0, "score": 88, "hook": 26, "tourism": 30, "rhythm": 19, "engagement": 13,
+                          "category": "夜游机位", "title": "退三步封神", "reason": "机位信息具体"}]),
+    ])
+    calls: list[dict] = []
+
+    def fake_post(url, timeout, headers, json):  # noqa: A002 - mirror httpx signature
+        calls.append(json)
+        return next(replies)
+
+    monkeypatch.setattr(ai.httpx, "post", fake_post)
+    outcome = ai.judge_windows(_cfg(), "t", [_cand(0, 80, 0)])
+    assert len(calls) == 2
+    assert outcome["judged"][0]["score"] == 88
+
+
+def test_judge_windows_reports_truncation_when_every_attempt_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def fake_post(*args, **kwargs):
+        calls.append(1)
+        return _reply_response([], finish_reason="length", content="")
+
+    monkeypatch.setattr(ai.httpx, "post", fake_post)
+    with pytest.raises(ai.LiveHighlightAIError, match="截断"):
+        ai.judge_windows(_cfg(), "t", [_cand(0, 80, 0)])
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize(

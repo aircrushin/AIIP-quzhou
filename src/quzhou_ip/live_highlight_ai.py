@@ -20,6 +20,7 @@ OPENROUTER_API = "https://openrouter.ai/api/v1"
 MAX_CANDIDATES = 120
 MAX_WINDOW_CHARS = 600
 MODEL_WEIGHT = 0.65  # model score share in the blended final score
+MAX_OUTPUT_TOKENS = 16384
 
 CATEGORY_NAMES = ("鲜辣种草", "夜游机位", "南孔围棋", "避坑攻略", "互动高光")
 
@@ -177,7 +178,10 @@ def _post(cfg: Any, messages: list[dict[str, str]], model: str, timeout: float) 
         "model": model,
         "messages": messages,
         "temperature": 0.2,
-        "max_tokens": 8192,
+        "max_tokens": MAX_OUTPUT_TOKENS,
+        # OpenRouter may route to reasoning-heavy upstreams; without this cap their hidden
+        # reasoning can eat the whole budget and leave the JSON truncated or empty.
+        "reasoning": {"effort": "low", "exclude": True},
         "response_format": {"type": "json_object"},
     }
     headers = {"Authorization": f"Bearer {key}", "HTTP-Referer": "http://localhost", "X-Title": "Quzhou Studio Live Slicer"}
@@ -210,16 +214,33 @@ def judge_windows(
     """Ask the configured LLM to score every candidate. Raises LiveHighlightAIError on any failure."""
     if not candidates:
         raise LiveHighlightAIError("没有可评分的候选片段。")
-    data, model = _post(cfg, build_messages(title, candidates), DEFAULT_MODEL, timeout)
-    try:
-        content = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise LiveHighlightAIError("大模型返回内容为空。") from None
-    if not isinstance(content, str) or not content.strip():
-        raise LiveHighlightAIError("大模型返回内容为空。")
-    judged = normalize_windows(_extract_json(content), candidates)
-    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
-    return {"judged": judged, "model": model, "usage": usage}
+    messages = build_messages(title, candidates)
+    error: LiveHighlightAIError | None = None
+    # OpenRouter may route a reasoning-heavy upstream that exhausts its budget and returns
+    # nothing usable; the retry is usually served by a different provider.
+    for _attempt in range(2):
+        data, model = _post(cfg, messages, DEFAULT_MODEL, timeout)
+        try:
+            choice = data["choices"][0]
+            content = choice["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            error = LiveHighlightAIError("大模型返回内容为空。")
+            continue
+        if not isinstance(content, str) or not content.strip():
+            truncated = choice.get("finish_reason") == "length"
+            error = LiveHighlightAIError("大模型输出被截断（token 预算耗尽）。" if truncated else "大模型返回内容为空。")
+            continue
+        try:
+            judged = normalize_windows(_extract_json(content), candidates)
+        except LiveHighlightAIError as exc:
+            if choice.get("finish_reason") != "length":
+                raise
+            error = LiveHighlightAIError("大模型输出被截断（token 预算耗尽）。")
+            error.__cause__ = exc
+            continue
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        return {"judged": judged, "model": model, "usage": usage}
+    raise error or LiveHighlightAIError("大模型返回内容为空。")
 
 
 def blend_score(rule_score: int, model_score: int) -> int:

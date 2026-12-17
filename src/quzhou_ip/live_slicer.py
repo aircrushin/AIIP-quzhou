@@ -1613,13 +1613,17 @@ def apply_nms(
     candidates: list[dict[str, Any]],
     target_count: int,
     max_overlap_ratio: float = 0.15,
+    seed: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """按高光分降序执行非极大值抑制（重叠率 <= max_overlap_ratio），返回按时间排序的 Top-N。"""
+    """按高光分降序执行非极大值抑制（重叠率 <= max_overlap_ratio），返回按时间排序的 Top-N。
+
+    ``seed`` 为已确定的切片（例如大模型已复评的候选），用于补位选片时避开重叠。
+    """
     ordered = sorted(
         candidates,
         key=lambda c: (-int(c["score"]), -int(c.get("raw_total", c["score"])), int(c["start_ms"])),
     )
-    selected: list[dict[str, Any]] = []
+    selected: list[dict[str, Any]] = list(seed or [])
     for cand in ordered:
         if len(selected) >= target_count:
             break
@@ -2038,7 +2042,17 @@ def analyze_livestream(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     if ai_rerank == AI_RERANK_MODEL:
         rerank_status = rerank_with_ai(candidates, duration_ms, str(source_dict.get("title") or ""), ai_cfg)
 
-    selected = apply_nms(candidates, target_count=target_count, max_overlap_ratio=0.15)
+    if rerank_status and rerank_status.get("status") == AI_RERANK_MODEL:
+        # Blended scores only exist for judged candidates; mixing them with raw rule scores
+        # would let unjudged windows outrank the model's picks. Judged windows come first,
+        # and unjudged ones only fill the remaining slots when the model falls short.
+        judged = [c for c in candidates if c.get("ai_score") is not None]
+        rest = [c for c in candidates if c.get("ai_score") is None]
+        selected = apply_nms(judged, target_count=target_count, max_overlap_ratio=0.15)
+        if len(selected) < target_count:
+            selected = apply_nms(rest, target_count=target_count, max_overlap_ratio=0.15, seed=selected)
+    else:
+        selected = apply_nms(candidates, target_count=target_count, max_overlap_ratio=0.15)
     for idx, item in enumerate(selected, start=1):
         item.pop("raw_total", None)
         item["slice_id"] = f"slice_{idx:02d}"
