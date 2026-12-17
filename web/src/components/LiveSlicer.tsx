@@ -49,6 +49,7 @@ import {
   exportLiveSlices,
   fetchLiveSources,
   formatClockMs,
+  pickAutoLoadDemoSourceId,
   scoreTone,
   uploadLiveSource,
   validateSliceSelection,
@@ -90,6 +91,9 @@ const TARGET_COUNT_OPTIONS = [3, 4, 6];
 
 export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings, onSelectCampaign }: LiveSlicerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mountedRef = useRef(true);
+  const analyzingRef = useRef(false);
+  const autoLoadedRef = useRef(false);
 
   const [sources, setSources] = useState<LiveSource[]>([]);
   const [loadingSources, setLoadingSources] = useState(true);
@@ -133,25 +137,27 @@ export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings,
   const [error, setError] = useState('');
   const [statusNote, setStatusNote] = useState('');
 
-  const loadSources = async () => {
+  const loadSources = async (): Promise<LiveSource[] | null> => {
     setLoadingSources(true);
     try {
       const list = await fetchLiveSources();
+      if (!mountedRef.current) return null;
       setSources(list);
       if (list.length > 0 && !list.some((item) => item.source_id === selectedSourceId)) {
         setSelectedSourceId(list[0].source_id);
       }
+      return list;
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载片源列表失败。');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : '加载片源列表失败。');
+      }
+      return null;
     } finally {
-      setLoadingSources(false);
+      if (mountedRef.current) {
+        setLoadingSources(false);
+      }
     }
   };
-
-  useEffect(() => {
-    void loadSources();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const selectedSource = useMemo(
     () => sources.find((s) => s.source_id === selectedSourceId) ?? analysis?.source ?? null,
@@ -190,7 +196,8 @@ export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings,
   );
 
   const runAnalyze = async (sourceId: string, count: number = targetCount) => {
-    if (analyzing) return;
+    if (analyzingRef.current) return;
+    analyzingRef.current = true;
     setError('');
     const useAi = aiRerank === 'model' && aiReady;
     setStatusNote(
@@ -213,6 +220,7 @@ export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings,
         buildAnalyzePayload(sourceId, count, aiRerank, hasFormKey ? aiSettings : undefined),
         token,
       );
+      if (!mountedRef.current) return;
       setSelectedSourceId(sourceId);
       setAnalysis(result);
       setEditableSlices(result.slices);
@@ -243,12 +251,36 @@ export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings,
         setError(`AI 高光复评已回退为本地规则：${ai?.error || '未知原因'}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI 高光分析失败，请重试。');
-      setStatusNote('');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'AI 高光分析失败，请重试。');
+        setStatusNote('');
+      }
     } finally {
-      setAnalyzing(false);
+      analyzingRef.current = false;
+      if (mountedRef.current) {
+        setAnalyzing(false);
+      }
     }
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    if (!autoLoadedRef.current) {
+      autoLoadedRef.current = true;
+      void (async () => {
+        const list = await loadSources();
+        if (!mountedRef.current || !list) return;
+        const demoId = pickAutoLoadDemoSourceId(list);
+        if (demoId) {
+          await runAnalyze(demoId, targetCount);
+        }
+      })();
+    }
+    return () => {
+      mountedRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUploadSrtFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -429,9 +461,6 @@ export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings,
               <div className="flex flex-wrap items-center gap-2">
                 <Scissors className="size-4 text-[#B83B2A] dark:text-amber-400" />
                 <h2 className="text-lg font-semibold tracking-tight">AI 直播切片工坊</h2>
-                <Badge variant="outline" className="border-[#C99A4E]/50 text-[#1C3D3A] dark:text-amber-300">
-                  离线可演示 · 高光自动挖掘
-                </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
                 导入文旅直播回放或已有成片，自动识别水亭门、鲜辣美食、南孔围棋等高光瞬间，一键批量导出 9:16 国风引流切片与封面。
@@ -678,19 +707,24 @@ export function LiveSlicer({ token, aiSettings, savedOpenrouter, onOpenSettings,
                 <EmptyMedia variant="icon">
                   <Clapperboard className="size-5" />
                 </EmptyMedia>
-                <EmptyTitle>尚未加载直播高光分析</EmptyTitle>
+                <EmptyTitle>
+                  {loadingSources || analyzing ? '正在自动加载演示样片…' : '尚未加载直播高光分析'}
+                </EmptyTitle>
                 <EmptyDescription>
-                  点击上方「一键体验：小礼水亭门夜游直播回放（演示样片）」即可 10 秒内体验完整 AI 切片挖掘、区间微调与 9:16 竖屏批量导出流程。
+                  {loadingSources || analyzing
+                    ? '正在准备「小礼水亭门夜游直播回放」演示样片并挖掘高光切片，请稍候…'
+                    : '点击上方「一键体验：小礼水亭门夜游直播回放（演示样片）」即可 10 秒内体验完整 AI 切片挖掘、区间微调与 9:16 竖屏批量导出流程。'}
                 </EmptyDescription>
               </EmptyHeader>
               <Button
                 size="sm"
                 className="bg-[#1C3D3A] text-[#F7F3EA] hover:bg-[#15312E] dark:bg-emerald-600 dark:text-white"
-                loading={analyzing}
+                loading={loadingSources || analyzing}
+                disabled={loadingSources || analyzing}
                 onClick={() => void runAnalyze(selectedSourceId || DEMO_LIVE_SOURCE_ID, targetCount)}
               >
                 <Sparkles className="size-4" />
-                立即开始 AI 切片分析
+                {loadingSources || analyzing ? '正在加载演示样片…' : '立即开始 AI 切片分析'}
               </Button>
             </Empty>
           </FramePanel>

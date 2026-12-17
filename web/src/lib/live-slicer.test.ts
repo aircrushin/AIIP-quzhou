@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEMO_LIVE_SOURCE_ID,
   buildAnalyzePayload,
   buildSliceCopyText,
   clampSliceRange,
   formatClockMs,
+  pickAutoLoadDemoSourceId,
   scoreTone,
   validateSliceSelection,
 } from './live-slicer.ts';
@@ -115,4 +117,22 @@ test('buildAnalyzePayload asks for model rerank even when the key is only saved 
   assert.deepEqual(buildAnalyzePayload('upload:x', 4, 'model', { ...ai, copy_key: '  ' }), {
     source_id: 'upload:x', target_count: 4, ai_rerank: 'model',
   });
+});
+
+test('pickAutoLoadDemoSourceId returns demo source only when available', () => {
+  assert.equal(
+    pickAutoLoadDemoSourceId([
+      { source_id: 'upload:01', available: true },
+      { source_id: DEMO_LIVE_SOURCE_ID, available: true },
+    ]),
+    DEMO_LIVE_SOURCE_ID,
+  );
+  assert.equal(
+    pickAutoLoadDemoSourceId([{ source_id: DEMO_LIVE_SOURCE_ID, available: false }]),
+    null,
+  );
+  assert.equal(
+    pickAutoLoadDemoSourceId([{ source_id: 'upload:01', available: true }]),
+    null,
+  );
 });

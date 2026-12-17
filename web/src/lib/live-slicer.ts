@@ -397,3 +397,10 @@ export function buildSliceCopyText(slice: {
   }
   return text;
 }
+
+export function pickAutoLoadDemoSourceId(
+  sources: Array<Pick<LiveSource, 'source_id' | 'available'>>,
+): string | null {
+  const demo = sources.find((item) => item.source_id === DEMO_LIVE_SOURCE_ID);
+  return demo?.available ? demo.source_id : null;
+}
