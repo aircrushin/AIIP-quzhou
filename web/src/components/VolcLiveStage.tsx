@@ -15,10 +15,10 @@ interface VolcLiveStageProps {
 type ConnectionState = 'idle' | 'connecting' | 'live';
 
 const SPEAKER = 'saturn_zh_female_aojiaonvyou_tob';
-// Avatar SDK loops these while the avatar is not speaking. Keep only the
-// quietest idle so 衢有礼 stays still between turns instead of cycling
-// through gestures (hair-touching, waving, etc.).
-const ACTIONS = ['聆听（不说话） - 自然呼吸'];
+// Avatar SDK loops actionList while the avatar is not speaking. Leave it
+// empty so 衢有礼 holds a still, smiling idle pose between turns instead of
+// cycling through gestures or breathing loops.
+const ACTIONS: string[] = [];
 
 export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: VolcLiveStageProps) {
   const [config, setConfig] = useState<VolcConfig | null>(null);
@@ -193,7 +193,7 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
 
       <div className="rounded-xl border border-border bg-card p-4 text-xs text-muted-foreground">
         <p className="font-medium text-foreground">实时语音互动</p>
-        <p className="mt-1">请点击“开始实时对话”并允许麦克风权限，直接对「衢有礼」说话。Avatar SDK 会负责音频采集、数字人视频和语音回复，不说话时衢有礼只做自然呼吸，保持安静待机。</p>
+        <p className="mt-1">请点击“开始实时对话”并允许麦克风权限，直接对「衢有礼」说话。Avatar SDK 会负责音频采集、数字人视频和语音回复，不说话时衢有礼保持静止微笑待机。</p>
         {sessionId && <p className="mt-2 text-[10px]">SDK 会话 {sessionId.slice(0, 8)}…</p>}
       </div>
     </div>
