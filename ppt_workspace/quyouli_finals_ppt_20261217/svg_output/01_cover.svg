@@ -3,7 +3,7 @@
   <rect id="cover-bg" x="0" y="0" width="1920" height="1080" fill="#1C3D3A"/>
 
   <g id="cover-portrait" data-pptx-bounds="1100 0 820 1080">
-    <svg x="1100" y="0" width="820" height="1080" viewBox="0.1 0.04 0.72 0.96"
+    <svg x="1100" y="0" width="820" height="1080" viewBox="0 0.021 1 0.979"
          preserveAspectRatio="none" overflow="hidden">
       <image href="../images/IP主形象_衢有礼_写实版.png" x="0" y="0" width="1" height="1"
              preserveAspectRatio="none"/>
