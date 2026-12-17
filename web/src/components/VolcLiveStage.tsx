@@ -14,10 +14,9 @@ interface VolcLiveStageProps {
 
 type ConnectionState = 'idle' | 'connecting' | 'live';
 
-// 衢有礼音色：豆包实时语音 2.0「灵动欣欣」，自然亲切，官方标注为客服场景。
+// 衢有礼音色：豆包实时语音 2.0「知性温婉」，书卷气偏古典，贴合江南文旅讲解。
 // 注意只能填 S2S 音色（saturn_* / ICL_uranus_*），TTS 合成音色（mars_* / moon_* / *_bigtts）会报 InvalidSpeaker。
-// ICL 音色可能需要在控制台单独开通，未开通时建会话会失败。
-const SPEAKER = 'ICL_uranus_zh_female_lingdongxinxin_tob';
+const SPEAKER = 'ICL_uranus_zh_female_zhixingwenwan_tob';
 // 语速略放慢、音量略抬，让讲解更从容；取值范围 [-50, 100]。
 const SPEECH_RATE = -4;
 const LOUDNESS_RATE = 4;
