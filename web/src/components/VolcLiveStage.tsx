@@ -28,7 +28,6 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
   const [statusText, setStatusText] = useState('就绪，点击「开始实时对话」接入火山 Avatar SDK');
   const [sessionError, setSessionError] = useState('');
   const [micOn, setMicOn] = useState(false);
-  const [sessionId, setSessionId] = useState('');
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const sdkRef = useRef<AvatarSDK | null>(null);
   const sessionRef = useRef<AvatarSession | null>(null);
@@ -52,7 +51,6 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
   const stopSession = useCallback(async (reason = '通话已结束') => {
     const session = sessionRef.current;
     sessionRef.current = null;
-    setSessionId('');
     setMicOn(false);
     if (session) {
       try { await session.stopAudioCapture(); } catch { /* already stopped */ }
@@ -73,7 +71,7 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
     }
     setSessionError('');
     setConnState('connecting');
-    setStatusText('正在通过火山 Avatar SDK 建立会话…');
+    setStatusText('正在建立会话');
     try {
       const sdk = new AvatarSDK({
         wssToken: config.wss_token,
@@ -92,7 +90,6 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
         actionList: ACTIONS,
       });
       sessionRef.current = session;
-      setSessionId(session.localSessionId);
       session.on('start', () => {
         // The SDK emits 'start' once RTC is ready; audio capture is only
         // valid from then on (before it, startAudioCapture throws InvalidState).
@@ -181,21 +178,12 @@ export function VolcLiveStage({ token, portraitUrl, keySaved, onOpenSettings }: 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant={micOn ? 'secondary' : 'outline'} disabled={connState !== 'live'} onClick={() => void toggleMic()} className="gap-1.5">{micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}{micOn ? '麦克风开启' : '麦克风关闭'}</Button>
-            <span className="flex items-center gap-1 text-xs text-muted-foreground"><Volume2 className="h-3.5 w-3.5" />声音由 Avatar SDK 实时驱动</span>
-          </div>
-          <span className="text-[11px] text-muted-foreground">FlowAct-R1 · Avatar Web SDK · 切换页面自动断开</span>
+          <Button type="button" size="sm" variant={micOn ? 'secondary' : 'outline'} disabled={connState !== 'live'} onClick={() => void toggleMic()} className="gap-1.5">{micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}{micOn ? '麦克风开启' : '麦克风关闭'}</Button>
+          <span className="flex items-center gap-1 text-xs text-muted-foreground"><Volume2 className="h-3.5 w-3.5" />声音由 Avatar SDK 实时驱动</span>
         </div>
       </div>
 
       {activeError && <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"><span>{activeError}</span>{configError && <Button type="button" size="sm" variant="ghost" disabled={loadingConfig} onClick={() => void loadConfig()} className="h-7 gap-1 px-2 text-xs text-destructive hover:text-destructive"><RefreshCw className={`h-3 w-3 ${loadingConfig ? 'animate-spin' : ''}`} />重试</Button>}</div>}
-
-      <div className="rounded-xl border border-border bg-card p-4 text-xs text-muted-foreground">
-        <p className="font-medium text-foreground">实时语音互动</p>
-        <p className="mt-1">请点击“开始实时对话”并允许麦克风权限，直接对「衢有礼」说话。Avatar SDK 会负责音频采集、数字人视频和语音回复，不说话时衢有礼保持静止微笑待机。</p>
-        {sessionId && <p className="mt-2 text-[10px]">SDK 会话 {sessionId.slice(0, 8)}…</p>}
-      </div>
     </div>
   );
 }
