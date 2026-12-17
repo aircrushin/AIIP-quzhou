@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Mapping, Optional
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlparse
 
 import websocket
 import yaml
@@ -33,6 +33,11 @@ VOLC_WS_URL = 'wss://openspeech.bytedance.com/virtual_human/avatar_live/live'
 PRESIGN_HOST = 'billing.volcengineapi.com'
 PRESIGN_REGION = 'cn-beijing'
 PRESIGN_SERVICE = 'avatar_streaming_auth'
+WSS_PRESIGN_HOST = 'visual.volcengineapi.com'
+WSS_PRESIGN_REGION = 'cn-beijing'
+WSS_PRESIGN_SERVICE = 'cv'
+WSS_PRESIGN_ACTION = 'ConnectWebsocket'
+WSS_PRESIGN_VERSION = '2022-08-31'
 AVATAR_TYPE = 'flowact-r1'
 PCM_BYTES_PER_SECOND = 16000 * 2  # 16kHz, mono, 16-bit
 MIN_PCM_CHUNK_BYTES = 1280  # 40ms per video frame
@@ -96,6 +101,7 @@ class VolcLiveCredentials:
     rtc_app_id: str
     rtc_app_key: str
     role_url: str  # 形象图公网 URL（avatar.role）
+    sts_token: str = ''
 
     def missing_labels(self) -> list[str]:
         labels = (
@@ -151,7 +157,135 @@ def _signing_key(secret_access_key: str, short_date: str, region: str, service: 
     return _hmac_sha256(k_service, 'request')
 
 
+def _generate_presigned_url_with_params(
+    access_key_id: str,
+    secret_access_key: str,
+    *,
+    query_params: Mapping[str, str],
+    region: str,
+    service: str,
+    host: str,
+    expires: int,
+    path: str = '/',
+    request_time: Optional[dt.datetime] = None,
+) -> str:
+    if not access_key_id or not secret_access_key:
+        raise ServiceError('火山数字人鉴权配置不完整，请先填写 Access Key。')
+    if expires <= 0:
+        raise ValueError('expires must be positive')
+    if request_time is None:
+        request_time = dt.datetime.now(dt.timezone.utc)
+    elif request_time.tzinfo is None:
+        request_time = request_time.replace(tzinfo=dt.timezone.utc)
+    else:
+        request_time = request_time.astimezone(dt.timezone.utc)
+
+    canonical_path = path or '/'
+    amz_date = request_time.strftime('%Y%m%dT%H%M%SZ')
+    short_date = amz_date[:8]
+    credential_scope = f'{short_date}/{region}/{service}/request'
+    signed_headers = 'host;x-date'
+    canonical_query_params = {
+        **{str(k): str(v) for k, v in query_params.items()},
+        'X-Algorithm': _ALGORITHM,
+        'X-Credential': f'{access_key_id}/{credential_scope}',
+        'X-Date': amz_date,
+        'X-Expires': str(expires),
+        'X-SignedHeaders': signed_headers,
+        'X-SignedQueries': '',
+    }
+    canonical_headers = f'host:{host}\n' f'x-date:{amz_date}\n'
+    canonical_request = '\n'.join([
+        'GET', canonical_path, _canonical_query(canonical_query_params),
+        canonical_headers, signed_headers, _EMPTY_SHA256,
+    ])
+    string_to_sign = '\\n'.join([_ALGORITHM, amz_date, credential_scope, _sha256_hex(canonical_request)])
+    signature = hmac.HMAC(
+        _signing_key(secret_access_key, short_date, region, service),
+        string_to_sign.encode('utf-8'), hashlib.sha256,
+    ).hexdigest()
+    final_query = '&'.join(
+        f'{_url_encode(key)}={_url_encode(value)}'
+        for key, value in sorted({**canonical_query_params, 'X-Signature': signature}.items())
+    )
+    return f'https://{host}{canonical_path}?{final_query}'
+
+
 def generate_presigned_url(
+    access_key_id: str,
+    secret_access_key: str,
+    *,
+    query_params: Mapping[str, str] | None = None,
+    region: str = PRESIGN_REGION,
+    service: str = PRESIGN_SERVICE,
+    host: str = PRESIGN_HOST,
+    expires: int = 3600,
+    path: str = '/',
+    request_time: Optional[dt.datetime] = None,
+) -> str:
+    """生成火山引擎 V4 预签名 URL。"""
+    return _generate_presigned_url_with_params(
+        access_key_id, secret_access_key, query_params=query_params or {},
+        region=region, service=service, host=host, expires=expires,
+        path=path, request_time=request_time,
+    )
+
+
+def generate_wss_token(access_key_id: str, secret_access_key: str, *, sts_token: str = '', expires: int = 900) -> str:
+    """生成 Avatar Web SDK 所需的 base64(JSON({url, header})) WSS Token.
+
+    Avatar Web SDK signs the ConnectWebsocket request with an Authorization
+    header. The browser SDK then transports this JSON as wss_token to the
+    websocket gateway. Keeping AK/SK on the backend avoids exposing them.
+    """
+    if not access_key_id or not secret_access_key:
+        raise ServiceError('火山数字人鉴权配置不完整，请先填写 Access Key。')
+    now = dt.datetime.now(dt.timezone.utc)
+    amz_date = now.strftime('%Y%m%dT%H%M%SZ')
+    short_date = amz_date[:8]
+    credential_scope = f'{short_date}/{WSS_PRESIGN_REGION}/{WSS_PRESIGN_SERVICE}/request'
+    query = {
+        'Action': WSS_PRESIGN_ACTION,
+        'Version': WSS_PRESIGN_VERSION,
+    }
+    canonical_query = _canonical_query(query)
+    signed_headers = 'host;x-date'
+    # Match the Avatar SDK signer exactly: no trailing newline on the last
+    # canonical header line, so the blank line before SignedHeaders is single.
+    canonical_headers = f'host:{WSS_PRESIGN_HOST}\nx-date:{amz_date}'
+    canonical_request = '\n'.join([
+        'GET', '/', canonical_query, canonical_headers, '', signed_headers, _EMPTY_SHA256,
+    ])
+    request_hash = _sha256_hex(canonical_request)
+    string_to_sign = '\n'.join([
+        _ALGORITHM, amz_date, credential_scope, request_hash,
+    ])
+    signature = hmac.HMAC(
+        _signing_key(secret_access_key, short_date, WSS_PRESIGN_REGION, WSS_PRESIGN_SERVICE),
+        string_to_sign.encode('utf-8'), hashlib.sha256,
+    ).hexdigest()
+    authorization = (
+        f'{_ALGORITHM} Credential={access_key_id}/{credential_scope}, '
+        f'SignedHeaders={signed_headers}, Signature={signature}'
+    )
+    payload = {
+        'url': f'https://{WSS_PRESIGN_HOST}?{canonical_query}',
+        'header': {
+            'Host': WSS_PRESIGN_HOST,
+            'X-Date': amz_date,
+            'Authorization': authorization,
+            **({'X-Security-Token': sts_token} if sts_token else {}),
+        },
+    }
+    # The expires argument is retained for API compatibility. Avatar SDK's
+    # signer fixes X-Expires to 900 and does not include it in this payload.
+    del expires
+    return base64.b64encode(
+        json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    ).decode('ascii')
+
+
+def _legacy_generate_presigned_url(
     access_key_id: str,
     secret_access_key: str,
     *,
@@ -233,10 +367,11 @@ def _pack_bytes(data: bytes) -> bytes:
 
 
 def _pack_map_uint32(values: Mapping[int, int]) -> bytes:
+    # Official wire format: uint16 count, then uint16 key + uint32 value per entry.
     items = sorted(values.items())
     out = _pack_uint16(len(items))
     for key, value in items:
-        out += _pack_uint32(key) + _pack_uint32(value)
+        out += _pack_uint16(key) + _pack_uint32(value)
     return out
 
 
@@ -321,7 +456,8 @@ def parse_rtc_token(token: str) -> dict[str, Any]:
     mpos += 2
     privileges: dict[int, int] = {}
     for _ in range(priv_count):
-        key = m_uint32()
+        key = struct.unpack_from('<H', message, mpos)[0]
+        mpos += 2
         privileges[key] = m_uint32()
     return {
         'app_id': app_id, 'nonce': nonce, 'issued_at': issued_at, 'expire_at': expire_at,
@@ -609,6 +745,12 @@ class VolcLiveManager:
             raise ServiceError(f'火山数字人配置不完整，缺少：{"、".join(missing)}。')
         if not creds.role_url.startswith('https://'):
             raise ServiceError('形象图 URL 必须是可公开访问的 https 直链。')
+        query_keys = {key.lower() for key in parse_qs(urlparse(creds.role_url).query)}
+        if any(key.startswith('x-') or 'signature' in key or 'expires' in key for key in query_keys):
+            raise ServiceError(
+                '形象图 URL 不能使用带签名的临时链接（有效期短且服务端下载易失败），'
+                '请将图片放入公共读存储桶后填写永久直链。'
+            )
         live_id = f'quyouli_live_{uuid.uuid4().hex[:16]}'
         room_id = f'quyouli_{uuid.uuid4().hex[:12]}'
         publisher_uid = 'avatar_quyouli'

@@ -62,7 +62,7 @@ def test_routes_volc_unit_without_http_server(tmp_path: Path, monkeypatch: pytes
     assert '衢有礼' in body['default_system_prompt']
 
     ctx.provider_settings.save({
-        'volc_access_key': 'fixture-ak', 'volc_secret_key': 'fixture-sk',
+        'volc_access_key': 'fixture-ak', 'volc_secret_key': 'fixture-sk', 'volc_sts_token': 'fixture-sts',
         'volc_app_id': 'fixture-appid', 'rtc_app_id': 'fixture-rtc-id',
         'rtc_app_key': 'fixture-rtc-key', 'volc_role_url': 'https://example.invalid/q.jpg',
     })
@@ -108,6 +108,7 @@ def test_routes_volc_unit_without_http_server(tmp_path: Path, monkeypatch: pytes
     assert routes_volc.handle_volc(handler, ctx, '/local/chat/volc-session', {}) is True  # type: ignore[arg-type]
     assert handler.responses[-1][1]['session_id'] == 'sess-1'
     assert captured['creds'].access_key_id == 'fixture-ak'
+    assert captured['creds'].sts_token == 'fixture-sts'
     assert captured['creds'].role_url.endswith('q.jpg')
 
     assert routes_volc.handle_volc(

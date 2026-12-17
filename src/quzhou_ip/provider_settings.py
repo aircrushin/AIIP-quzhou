@@ -22,12 +22,13 @@ class ProviderSettings(BaseModel):
     # Volcengine FlowAct-R1 realtime digital human + ByteRTC
     volc_access_key: SecretStr | None = None
     volc_secret_key: SecretStr | None = None
+    volc_sts_token: SecretStr | None = None
     volc_app_id: SecretStr | None = None
     rtc_app_id: SecretStr | None = None
     rtc_app_key: SecretStr | None = None
     volc_role_url: SecretStr | None = None
 
-    @field_validator('minimax_key', 'sync_key', 'volc_access_key', 'volc_secret_key',
+    @field_validator('minimax_key', 'sync_key', 'volc_access_key', 'volc_secret_key', 'volc_sts_token',
                      'volc_app_id', 'rtc_app_id', 'rtc_app_key', 'volc_role_url')
     @classmethod
     def validate_key(cls, key: SecretStr | None) -> SecretStr | None:
@@ -38,10 +39,11 @@ class ProviderSettings(BaseModel):
         return key
 
     def status(self) -> dict:
-        volc_fields = ('volc_access_key', 'volc_secret_key', 'volc_app_id',
+        volc_fields = ('volc_access_key', 'volc_secret_key', 'volc_sts_token', 'volc_app_id',
                        'rtc_app_id', 'rtc_app_key', 'volc_role_url')
+        required_volc_fields = tuple(name for name in volc_fields if name != 'volc_sts_token')
         return {'region': self.region, 'minimax': bool(self.minimax_key), 'sync': bool(self.sync_key),
-                'volc': all(getattr(self, name) for name in volc_fields),
+                'volc': all(getattr(self, name) for name in required_volc_fields),
                 **{name: bool(getattr(self, name)) for name in volc_fields}}
 
 
@@ -86,6 +88,7 @@ class ProviderSettingsStore:
                         for field, key in [('minimax_key', current.minimax_key), ('sync_key', current.sync_key),
                                            ('volc_access_key', current.volc_access_key),
                                            ('volc_secret_key', current.volc_secret_key),
+                                           ('volc_sts_token', current.volc_sts_token),
                                            ('volc_app_id', current.volc_app_id),
                                            ('rtc_app_id', current.rtc_app_id),
                                            ('rtc_app_key', current.rtc_app_key),
@@ -126,6 +129,7 @@ class ProviderSettingsStore:
     _VOLC_ENV_KEYS = {
         'volc_access_key': ('VOLC_ACCESS_KEY', 'VOLCENGINE_ACCESS_KEY_ID'),
         'volc_secret_key': ('VOLC_SECRET_KEY', 'VOLCENGINE_SECRET_ACCESS_KEY'),
+        'volc_sts_token': ('VOLC_STS_TOKEN', 'VOLCENGINE_SECURITY_TOKEN'),
         'volc_app_id': ('VOLC_APP_ID', 'VOLCENGINE_ACCOUNT_ID'),
         'rtc_app_id': ('VOLC_RTC_APP_ID',),
         'rtc_app_key': ('VOLC_RTC_APP_KEY',),
@@ -148,6 +152,7 @@ class ProviderSettingsStore:
         return {
             'access_key_id': values.get('volc_access_key', ''),
             'secret_access_key': values.get('volc_secret_key', ''),
+            'sts_token': values.get('volc_sts_token', ''),
             'volc_app_id': values.get('volc_app_id', ''),
             'rtc_app_id': values.get('rtc_app_id', ''),
             'rtc_app_key': values.get('rtc_app_key', ''),

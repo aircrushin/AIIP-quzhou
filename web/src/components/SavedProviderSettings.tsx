@@ -11,11 +11,15 @@ type Props = {
   onSaved: (status: ProviderStatus) => void;
 };
 
-type VolcField = 'volc_access_key' | 'volc_secret_key' | 'volc_app_id' | 'rtc_app_id' | 'rtc_app_key' | 'volc_role_url';
+type VolcField = 'volc_access_key' | 'volc_secret_key' | 'volc_sts_token' | 'volc_app_id' | 'rtc_app_id' | 'rtc_app_key' | 'volc_role_url';
 
 const VOLC_FIELDS: { key: VolcField; label: string; placeholder: string; hint?: string }[] = [
   { key: 'volc_access_key', label: '火山 Access Key ID', placeholder: '火山引擎 API 访问密钥的 AK' },
   { key: 'volc_secret_key', label: '火山 Secret Access Key', placeholder: '火山引擎 API 访问密钥的 SK' },
+  {
+    key: 'volc_sts_token', label: '火山 STS Token（临时密钥必填）', placeholder: '临时 AK/SK 对应的 Security Token',
+    hint: '使用临时 Access Key 时必须同时填写 STS Token；永久 AK/SK 可以留空。',
+  },
   { key: 'volc_app_id', label: '火山账号 ID（appid）', placeholder: '火山引擎官网右上角的账号 ID' },
   { key: 'rtc_app_id', label: 'ByteRTC AppId', placeholder: 'RTC 控制台创建应用获得的 AppId' },
   { key: 'rtc_app_key', label: 'ByteRTC AppKey', placeholder: 'RTC 应用的 AppKey（用于生成进房 Token）' },
@@ -30,7 +34,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
   const [minimax, setMinimax] = useState('');
   const [sync, setSync] = useState('');
   const [volc, setVolc] = useState<Record<VolcField, string>>({
-    volc_access_key: '', volc_secret_key: '', volc_app_id: '',
+    volc_access_key: '', volc_secret_key: '', volc_sts_token: '', volc_app_id: '',
     rtc_app_id: '', rtc_app_key: '', volc_role_url: '',
   });
   const [busy, setBusy] = useState(false);
@@ -80,7 +84,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
       ...volcUpdate });
   }}>
     <h3 className="text-sm font-semibold">云端媒体 API</h3>
-    <p className="text-xs leading-5 text-muted-foreground">密钥保存在此电脑的当前用户下，刷新或重启后仍可用。MiniMax 配音和海螺视频共用一个 Key，Sync 口型按需配置；火山实时数字人（FlowAct-R1）需要 AK/SK、账号 ID、ByteRTC AppId/AppKey 与形象图公网 URL。</p>
+    <p className="text-xs leading-5 text-muted-foreground">密钥保存在此电脑的当前用户下，刷新或重启后仍可用。MiniMax 配音和海螺视频共用一个 Key，Sync 口型按需配置；火山实时数字人（FlowAct-R1）需要 AK/SK、账号 ID、ByteRTC AppId/AppKey 与形象图公网 URL，临时 AK/SK 还需要 STS Token。</p>
     {error && !status && <p role="alert" className="text-xs text-foreground">{error}</p>}
     <fieldset disabled={!status || busy} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -125,7 +129,7 @@ export function SavedProviderSettings({ token, status, error, onSaved }: Props) 
       ))}
       {volcAnySaved && <Button type="button" size="sm" variant="ghost"
         onClick={() => void save({
-          volc_access_key: null, volc_secret_key: null, volc_app_id: null,
+          volc_access_key: null, volc_secret_key: null, volc_sts_token: null, volc_app_id: null,
           rtc_app_id: null, rtc_app_key: null, volc_role_url: null,
         })}>清除火山数字人配置</Button>}
       <div className="flex flex-wrap items-center gap-3">

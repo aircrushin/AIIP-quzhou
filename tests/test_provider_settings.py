@@ -13,24 +13,25 @@ from quzhou_ip.studio_server import StudioJobManager, create_studio_server
 def test_persist_replace_and_clear_provider_settings(tmp_path):
     path = tmp_path / 'private' / 'settings.json'
     store = ProviderSettingsStore(path)
-    assert store.load().status() == {'region': 'cn', 'minimax': False, 'sync': False, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
+    assert store.load().status() == {'region': 'cn', 'minimax': False, 'sync': False, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_sts_token': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
     store.save({'region': 'global', 'minimax_key': 'fixture-mm', 'sync_key': 'fixture-sync'})
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
     reopened = ProviderSettingsStore(path)
-    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': True, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
+    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': True, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_sts_token': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
     assert 'fixture-' not in repr(reopened.load()) + reopened.load().model_dump_json()
     with pytest.raises(ServiceError, match='更换'):
         store.save({'region': 'cn'})
     store.save({'sync_key': None})
-    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': False, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
+    assert reopened.load().status() == {'region': 'global', 'minimax': True, 'sync': False, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_sts_token': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
     store.save({'region': 'cn', 'minimax_key': None})
     assert not reopened.load().minimax_key
-    store.save({'volc_access_key': 'fixture-ak', 'volc_secret_key': 'fixture-sk',
+    store.save({'volc_access_key': 'fixture-ak', 'volc_secret_key': 'fixture-sk', 'volc_sts_token': 'fixture-sts',
                 'volc_app_id': 'fixture-volc-appid', 'rtc_app_id': 'fixture-rtc-appid',
                 'rtc_app_key': 'fixture-rtc-appkey', 'volc_role_url': 'https://example.invalid/quyouli.jpg'})
     creds = reopened.get_volc_credentials()
     assert creds['access_key_id'] == 'fixture-ak'
+    assert creds['sts_token'] == 'fixture-sts'
     assert creds['role_url'].endswith('quyouli.jpg')
     assert reopened.load().status()['volc'] is True
     assert 'fixture-' not in reopened.load().model_dump_json()
@@ -77,7 +78,7 @@ def test_local_settings_to_export_without_reentering_keys(tmp_path, monkeypatch)
             assert client.post(settings, json={}, headers={'X-Studio-Token': ''}).status_code == 401
             assert client.post(render, json=film).status_code == 400
             saved = client.post(settings, json={'region': 'global', 'minimax_key': 'fixture-mm', 'sync_key': 'fixture-sync'})
-            assert saved.json() == {'region': 'global', 'minimax': True, 'sync': True, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
+            assert saved.json() == {'region': 'global', 'minimax': True, 'sync': True, 'volc': False, 'volc_access_key': False, 'volc_secret_key': False, 'volc_sts_token': False, 'volc_app_id': False, 'rtc_app_id': False, 'rtc_app_key': False, 'volc_role_url': False}
             assert saved.headers['Cache-Control'] == 'no-store'
             assert 'Access-Control-Allow-Origin' not in saved.headers
             assert client.post(settings, json={}).json() == saved.json()

@@ -17,6 +17,9 @@ importers:
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
+      '@volcengine/avatar-web-sdk':
+        specifier: ^1.0.3
+        version: 1.0.3
       '@volcengine/rtc':
         specifier: ^4.69.7
         version: 4.69.7
@@ -806,6 +809,9 @@ packages:
       oxc-transform-react:
         optional: true
 
+  '@volcengine/avatar-web-sdk@1.0.3':
+    resolution: {integrity: sha512-/Nbq/Nlv6V//mksHHuhm3K//A6GK9VfsCV71fSLRZOIjjj13Yt+Ar2PtjBjv2JM7HPx2Hykkq26/S2cY3t2sGw==}
+
   '@volcengine/rtc@4.69.7':
     resolution: {integrity: sha512-KqP0omcdRBjpFA+yhafZcFL2jmHRDBLutZZ48kqOayPR1bQ8+IFBlJS8GZMOPKJFcYFBDQ4UlUUud5RoUF2yPQ==}
 
@@ -843,6 +849,9 @@ packages:
 
   eventemitter3@4.0.7:
     resolution: {integrity: sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw==}
+
+  eventemitter3@5.0.4:
+    resolution: {integrity: sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw==}
 
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
@@ -1623,6 +1632,11 @@ snapshots:
       '@rolldown/pluginutils': 1.1.1
       vite: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)
 
+  '@volcengine/avatar-web-sdk@1.0.3':
+    dependencies:
+      '@volcengine/rtc': 4.69.7
+      eventemitter3: 5.0.4
+
   '@volcengine/rtc@4.69.7':
     dependencies:
       eventemitter3: 4.0.7
@@ -1651,6 +1665,8 @@ snapshots:
       tapable: 2.3.4
 
   eventemitter3@4.0.7: {}
+
+  eventemitter3@5.0.4: {}
 
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:

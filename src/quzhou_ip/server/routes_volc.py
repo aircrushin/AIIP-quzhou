@@ -66,6 +66,10 @@ def handle_volc(handler: BaseStudioHandler, ctx: StudioContext, path: str, paylo
         handler.send_json({
             'configured': creds.configured,
             'missing': creds.missing_labels(),
+            'wss_token': volc_live.generate_wss_token(
+                creds.access_key_id, creds.secret_access_key, sts_token=creds.sts_token,
+            ) if creds.access_key_id and creds.secret_access_key else '',
+            'avatar_image_url': creds.role_url,
             'default_system_prompt': volc_live.build_quyouli_system_prompt(ctx.root),
             'portraits': volc_live.available_portraits(ctx.root),
             'action_prompts': list(volc_live.ACTION_PROMPTS),

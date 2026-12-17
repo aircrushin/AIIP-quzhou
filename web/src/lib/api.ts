@@ -117,7 +117,7 @@ export const previewShots = (payload: ReturnType<typeof planPayload>, token: str
 export const planShots = (payload: ReturnType<typeof planPayload>, token: string, reviewed?: string) => chatRequest<Reply>('plan', payload, token, reviewed);
 export type ProviderStatus = {
   region: 'cn' | 'global'; minimax: boolean; sync: boolean; volc: boolean;
-  volc_access_key: boolean; volc_secret_key: boolean; volc_app_id: boolean;
+  volc_access_key: boolean; volc_secret_key: boolean; volc_sts_token: boolean; volc_app_id: boolean;
   rtc_app_id: boolean; rtc_app_key: boolean; volc_role_url: boolean;
 };
 export type ProviderUpdate = {
@@ -126,6 +126,7 @@ export type ProviderUpdate = {
   sync_key?: string | null;
   volc_access_key?: string | null;
   volc_secret_key?: string | null;
+  volc_sts_token?: string | null;
   volc_app_id?: string | null;
   rtc_app_id?: string | null;
   rtc_app_key?: string | null;
@@ -142,16 +143,12 @@ export type VolcPortrait = {
 export type VolcConfig = {
   configured: boolean;
   missing: string[];
+  wss_token: string;
+  avatar_image_url: string;
   default_system_prompt: string;
   portraits: VolcPortrait[];
   action_prompts: string[];
   defaults: { avatar_type: string; output: string };
-};
-export type VolcSession = {
-  session_id: string;
-  live_id: string;
-  rtc: { app_id: string; room_id: string; uid: string; token: string; publisher_uid: string };
-  avatar_type: string;
 };
 export type VolcAiConfig = {
   copy_provider: string;
@@ -182,19 +179,6 @@ function volcRequest<T>(action: string, token: string, payload: object) {
 }
 
 export const fetchVolcConfig = (token: string) => volcRequest<VolcConfig>('volc-config', token, {});
-export const createVolcSession = (token: string) => volcRequest<VolcSession>('volc-session', token, {});
-export const volcChat = (token: string, payload: { session_id: string; text: string; ai: VolcAiConfig; system_prompt?: string }) =>
-  volcRequest<{ reply: string; speaking: boolean }>('volc-chat', token, payload);
-export const volcSpeak = (token: string, session_id: string, text: string, prompt?: string) =>
-  volcRequest<{ speaking: boolean }>('volc-speak', token, { session_id, text, ...(prompt && { prompt }) });
-export const volcPrompt = (token: string, session_id: string, prompt: string) =>
-  volcRequest<{ ok: boolean }>('volc-prompt', token, { session_id, prompt });
-export const volcStop = (token: string, session_id: string) =>
-  volcRequest<{ speaking: boolean }>('volc-stop', token, { session_id });
-export const volcStatus = (token: string, session_id: string) =>
-  volcRequest<VolcStatus>('volc-status', token, { session_id });
-export const volcClose = (token: string, session_id: string) =>
-  volcRequest<{ ok: boolean }>('volc-close', token, { session_id });
 
 export const providerSettings = (token: string, update: ProviderUpdate = {}) =>
   requestJson<ProviderStatus>('/local/chat/provider-settings', {
