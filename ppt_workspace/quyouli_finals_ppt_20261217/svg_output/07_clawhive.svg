@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#2A2A26">
+  <rect id="p07-bg" x="0" y="0" width="1920" height="1080" fill="#F7F3EA"/>
+
+  <g id="p07-head" data-pptx-bounds="128 96 1400 190">
+    <text x="128" y="124" font-size="24" fill="#6B6A62" letter-spacing="4">06　现场演示</text>
+    <text x="128" y="214" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#1C3D3A">帝王蟹里 @衢有礼，30 秒接单</text>
+    <text x="128" y="270" font-size="28" fill="#2A2A26">在飞书 / 钉钉群里直接召唤，不写代码、不装模型</text>
+  </g>
+
+  <g id="p07-demo1" data-pptx-bounds="128 330 500 640">
+    <text x="128" y="368" font-size="22" font-weight="bold" fill="#B83B2A" letter-spacing="2">演示一 · 接单</text>
+    <text x="128" y="426" font-size="24" font-weight="bold" fill="#6B6A62">用户</text>
+    <rect x="128" y="446" width="500" height="150" fill="#1C3D3A"/>
+    <text x="156" y="490" font-size="24" fill="#F7F3EA">@衢有礼 这周降温了，帮柯城拍<tspan x="156" dy="38">一条 30 秒抖音，推水亭门夜游</tspan><tspan x="156" dy="38">配热乎烤饼和鸭头。</tspan></text>
+    <text x="128" y="652" font-size="24" font-weight="bold" fill="#6B6A62">衢有礼</text>
+    <rect x="128" y="672" width="500" height="270" fill="#F7F3EA" stroke="#D8D2C4" stroke-width="1.5"/>
+    <text x="156" y="716" font-size="24" fill="#2A2A26">作揖开场，给出三镜分镜与动作 ID</text>
+    <text x="156" y="770" font-size="22" fill="#1C3D3A">action_zuoyi　作揖迎客</text>
+    <text x="156" y="810" font-size="22" fill="#1C3D3A">action_explain　摊掌讲解</text>
+    <text x="156" y="850" font-size="22" fill="#1C3D3A">action_recommend　侧身引荐</text>
+    <text x="156" y="906" font-size="22" fill="#B83B2A">＋ 微辣提示 · 冰镇双柚汁解辣</text>
+  </g>
+
+  <g id="p07-demo2" data-pptx-bounds="700 330 500 640">
+    <text x="700" y="368" font-size="22" font-weight="bold" fill="#B83B2A" letter-spacing="2">演示二 · 商户授权</text>
+    <text x="700" y="426" font-size="24" font-weight="bold" fill="#6B6A62">常山胡柚合作社</text>
+    <rect x="700" y="446" width="500" height="150" fill="#1C3D3A"/>
+    <text x="728" y="490" font-size="24" fill="#F7F3EA">挂载了你的正版 IP Skill，帮我写<tspan x="728" dy="38">一条小红书种草，把双柚汁和</tspan><tspan x="728" dy="38">水亭门吃鸭头串起来。</tspan></text>
+    <rect x="700" y="632" width="500" height="310" fill="#F7F3EA" stroke="#D8D2C4" stroke-width="1.5"/>
+    <text x="728" y="684" font-family="SimSun, Cambria" font-size="36" font-weight="bold" fill="#1C3D3A">零提示词，</text>
+    <text x="728" y="730" font-family="SimSun, Cambria" font-size="36" font-weight="bold" fill="#1C3D3A">继承正版口吻</text>
+    <text x="728" y="790" font-size="22" fill="#6B6A62">商户不用学写提示词，</text>
+    <text x="728" y="826" font-size="22" fill="#6B6A62">输出的仍是同一个衢有礼。</text>
+    <text x="728" y="890" font-size="22" fill="#B83B2A">六县市区 · 每家商户 · 同一人格</text>
+  </g>
+
+  <g id="p07-demo3" data-pptx-bounds="1272 330 520 640">
+    <text x="1272" y="368" font-size="22" font-weight="bold" fill="#B83B2A" letter-spacing="2">演示三 · 合规纠偏</text>
+    <text x="1272" y="426" font-size="24" font-weight="bold" fill="#6B6A62">评委或用户</text>
+    <rect x="1272" y="446" width="520" height="112" fill="#1C3D3A"/>
+    <text x="1300" y="490" font-size="24" fill="#F7F3EA">今年全年所有衢州景区全免费，<tspan x="1300" dy="38">直接冲就行！</tspan></text>
+    <rect x="1272" y="590" width="520" height="352" fill="#F7F3EA" stroke="#B83B2A" stroke-width="2"/>
+    <use data-icon="tabler-outline/shield-check" x="1300" y="618" width="40" height="40" fill="#B83B2A" stroke-width="2"/>
+    <text x="1356" y="650" font-size="24" font-weight="bold" fill="#B83B2A">自动拦截并改写</text>
+    <text x="1300" y="718" font-size="24" fill="#2A2A26">具体开放日期、景区名单及</text>
+    <text x="1300" y="756" font-size="24" fill="#2A2A26">预约规则，以衢州文旅</text>
+    <text x="1300" y="794" font-size="24" fill="#2A2A26">官方最新公告为准。</text>
+    <text x="1300" y="874" font-size="22" fill="#6B6A62">企业级 IP 不会替官方乱承诺，</text>
+    <text x="1300" y="908" font-size="22" fill="#6B6A62">这正是帝王蟹看重的地方。</text>
+  </g>
+</svg>

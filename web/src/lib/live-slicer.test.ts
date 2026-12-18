@@ -2,9 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEMO_LIVE_SOURCE_ID,
+  buildAnalyzePayload,
   buildSliceCopyText,
   clampSliceRange,
   formatClockMs,
+  pickAutoLoadDemoSourceId,
   scoreTone,
   validateSliceSelection,
 } from './live-slicer.ts';
@@ -97,4 +100,39 @@ test('buildSliceCopyText appends missing hashtags and AI disclosure without dupl
   });
   assert.equal(existing.split('AI数字人辅助生成').length - 1, 1);
   assert.equal(existing.split('#衢州鸭头').length - 1, 1);
+});
+
+test('buildAnalyzePayload asks for model rerank even when the key is only saved on this Mac', () => {
+  const ai = { copy_provider: 'openrouter', copy_api: 'https://openrouter.ai/api/v1', copy_model: 'z-ai/glm-5.3-flash', copy_key: 'sk-or-v1-x' };
+  assert.deepEqual(buildAnalyzePayload('demo:quyouli_live_replay', 4, 'rules', ai), {
+    source_id: 'demo:quyouli_live_replay', target_count: 4,
+  });
+  assert.deepEqual(buildAnalyzePayload('demo:quyouli_live_replay', 3, 'model', ai), {
+    source_id: 'demo:quyouli_live_replay', target_count: 3, ai_rerank: 'model', ai,
+  });
+  // 密钥只保存在本机时，请求仍要声明 AI 复评，但不把密钥放进请求体
+  assert.deepEqual(buildAnalyzePayload('upload:x', 4, 'model', undefined), {
+    source_id: 'upload:x', target_count: 4, ai_rerank: 'model',
+  });
+  assert.deepEqual(buildAnalyzePayload('upload:x', 4, 'model', { ...ai, copy_key: '  ' }), {
+    source_id: 'upload:x', target_count: 4, ai_rerank: 'model',
+  });
+});
+
+test('pickAutoLoadDemoSourceId returns demo source only when available', () => {
+  assert.equal(
+    pickAutoLoadDemoSourceId([
+      { source_id: 'upload:01', available: true },
+      { source_id: DEMO_LIVE_SOURCE_ID, available: true },
+    ]),
+    DEMO_LIVE_SOURCE_ID,
+  );
+  assert.equal(
+    pickAutoLoadDemoSourceId([{ source_id: DEMO_LIVE_SOURCE_ID, available: false }]),
+    null,
+  );
+  assert.equal(
+    pickAutoLoadDemoSourceId([{ source_id: 'upload:01', available: true }]),
+    null,
+  );
 });

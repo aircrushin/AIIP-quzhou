@@ -97,6 +97,9 @@ def handle_post(handler: BaseStudioHandler, ctx: StudioContext, path: str, paylo
         if not isinstance(payload, dict) or not handler.is_authorized(payload):
             handler.send_json({'error': '请检查工坊生成口令。'}, HTTPStatus.UNAUTHORIZED)
             return True
+        if payload.get('ai_rerank') == 'model':
+            # Saved-on-this-Mac OpenRouter key; only touched when the caller asked for model rerank.
+            payload = ctx.provider_settings.use_openrouter(payload)
         try:
             handler.send_json(analyze_livestream(ctx.root, payload))
         except ValueError as exc:

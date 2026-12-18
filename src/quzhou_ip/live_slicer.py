@@ -19,6 +19,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from quzhou_ip import live_highlight_ai
+
 # 品牌配色（与 visual_renderer / film_layers 保持一致）
 BRAND_CELADON = (28, 61, 58)        # #1C3D3A 青瓷黛
 BRAND_CELADON_DARK = (18, 41, 39)   # #122927 深青夜色
@@ -35,6 +37,10 @@ MAX_UPLOAD_BYTES = 200 * 1024 * 1024  # 200 MB
 MAX_EXPORT_SLICES = 12
 MIN_SLICE_MS = 500
 MAX_BURNED_SUBTITLE_CARDS = 24
+AI_TOP_WINDOWS = 8  # windows per chapter sent to the LLM (rule score x context variety)
+AI_RERANK_OFF = "off"
+AI_RERANK_MODEL = "model"
+AI_RERANK_RULES = "rules"
 
 _ID_PATTERN = re.compile(r"[\w-]{1,160}")
 _UPLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{4,64}")
@@ -1480,6 +1486,14 @@ def _classify_slice(text: str) -> tuple[str, str, list[str]]:
     return best_cat, best_platform, best_tags
 
 
+def _category_profile(category: str) -> tuple[str, list[str]]:
+    """Return (platform, hashtags) for a fixed category name, without re-reading the transcript."""
+    for name, _keywords, platform, tags in CATEGORY_RULES:
+        if name == category:
+            return platform, list(tags)
+    return "douyin", ["#衢州文旅", "#衢有礼", "#南孔圣地衢州有礼"]
+
+
 def _extract_hook_title(text: str, category: str, matched_entities: list[str]) -> str:
     """基于命中地标/美食实体与原句钩子提炼 <=16 字的高网感标题条。"""
     if any(k in text for k in ("两天一晚", "周末", "高铁")) and any(k in text for k in ("廿八都", "钱江源", "鸭头", "水亭门")):
@@ -1599,13 +1613,17 @@ def apply_nms(
     candidates: list[dict[str, Any]],
     target_count: int,
     max_overlap_ratio: float = 0.15,
+    seed: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """按高光分降序执行非极大值抑制（重叠率 <= max_overlap_ratio），返回按时间排序的 Top-N。"""
+    """按高光分降序执行非极大值抑制（重叠率 <= max_overlap_ratio），返回按时间排序的 Top-N。
+
+    ``seed`` 为已确定的切片（例如大模型已复评的候选），用于补位选片时避开重叠。
+    """
     ordered = sorted(
         candidates,
         key=lambda c: (-int(c["score"]), -int(c.get("raw_total", c["score"])), int(c["start_ms"])),
     )
-    selected: list[dict[str, Any]] = []
+    selected: list[dict[str, Any]] = list(seed or [])
     for cand in ordered:
         if len(selected) >= target_count:
             break
@@ -1649,6 +1667,110 @@ def _build_reason(scored: dict[str, Any], category: str, duration_sec: float) ->
         parts.append(f"语义完整、归属「{category}」主题高光")
     parts.append(f"时长 {duration_sec:.1f}s 契合竖屏完播节奏")
     return "，".join(parts) + "。"
+
+
+def _candidates_for_ai(
+    candidates: list[dict[str, Any]],
+    duration_ms: int,
+    top_per_chapter: int = AI_TOP_WINDOWS,
+    chapters: int = 4,
+) -> list[dict[str, Any]]:
+    """Pick LLM candidates: best rule-scored windows from each time chapter, so the model can
+    overrule the keyword scorer instead of only re-ranking what it already liked."""
+    if len(candidates) <= top_per_chapter * chapters:
+        return list(candidates)
+    span = max(1, duration_ms)
+    buckets: dict[int, list[dict[str, Any]]] = {}
+    for cand in candidates:
+        mid = (int(cand["start_ms"]) + int(cand["end_ms"])) // 2
+        bucket = min(chapters - 1, max(0, mid * chapters // span))
+        buckets.setdefault(bucket, []).append(cand)
+    chosen: list[dict[str, Any]] = []
+    for bucket in sorted(buckets):
+        rows = sorted(buckets[bucket], key=lambda c: (-int(c["score"]), int(c["start_ms"])))
+        chosen.extend(rows[:top_per_chapter])
+    return chosen
+
+
+def _apply_ai_judgement(candidate: dict[str, Any], judged: dict[str, Any]) -> None:
+    """Merge one LLM judgement into a candidate in place (rule fields kept for provenance)."""
+    candidate["rule_score"] = candidate["score"]
+    candidate["score"] = live_highlight_ai.blend_score(int(candidate["score"]), int(judged["score"]))
+    candidate["ai_score"] = judged["score"]
+    candidate["ai_breakdown"] = judged["breakdown"]
+    if judged["complete"]:
+        candidate["score_breakdown"] = judged["breakdown"]
+    category = judged["category"] or candidate["category"]
+    if category != candidate["category"]:
+        candidate["category"] = category
+        candidate["suggested_platform"], candidate["hashtags"] = _category_profile(category)
+    candidate["hook_title"] = judged["title"] or candidate["hook_title"]
+    if judged["reason"]:
+        candidate["reason"] = judged["reason"]
+    candidate["copy_caption"] = _build_slice_copy(
+        candidate["hook_title"], candidate["subtitle_preview"], candidate["hashtags"], candidate["category"]
+    )
+    candidate.pop("raw_total", None)
+
+
+def rerank_with_ai(
+    candidates: list[dict[str, Any]],
+    duration_ms: int,
+    title: str,
+    cfg: Any,
+    timeout: float = 60.0,
+) -> dict[str, Any]:
+    """Run LLM reranking over chapter-diverse candidates. Returns status dict; never raises."""
+    sent = _candidates_for_ai(candidates, duration_ms)
+    try:
+        outcome = live_highlight_ai.judge_windows(cfg, title, sent, timeout=timeout)
+    except live_highlight_ai.LiveHighlightAIError as exc:
+        return {"status": AI_RERANK_RULES, "model": "", "scored": 0, "error": str(exc)}
+    judged: dict[int, dict[str, Any]] = outcome["judged"]
+    for idx, cand in enumerate(sent):
+        if idx in judged:
+            _apply_ai_judgement(cand, judged[idx])
+    if not judged:
+        return {"status": AI_RERANK_RULES, "model": "", "scored": 0, "error": "大模型没有给出任何有效评分。"}
+    return {"status": AI_RERANK_MODEL, "model": outcome["model"], "scored": len(judged), "error": ""}
+
+
+def parse_ai_config(raw: Any) -> Any:
+    """Build a request-scoped StudioAI from the optional `ai` block of an analyze request."""
+    from pydantic import SecretStr
+
+    from quzhou_ip.studio_ai import StudioAI
+
+    ai = raw if isinstance(raw, dict) else {}
+    provider = str(ai.get("copy_provider") or "").strip()
+    if provider != "openrouter":
+        raise ValueError("AI 高光复评目前仅支持 OpenRouter，请在设置中把文案服务切换为 OpenRouter。")
+    key = str(ai.get("copy_key") or "").strip()
+    if not key:
+        raise ValueError("启用 AI 高光复评前，请先在设置中填写 OpenRouter 密钥。")
+    try:
+        cfg = StudioAI(
+            copy_provider=provider,
+            copy_key=SecretStr(key),
+            copy_api=str(ai.get("copy_api") or ""),
+            copy_model=str(ai.get("copy_model") or ""),
+        )
+        target = live_highlight_ai.resolve_target(provider, key, cfg.copy_api, cfg.copy_model)
+    except Exception as exc:
+        raise ValueError(str(exc) or "AI 高光复评设置无效。") from None
+    cfg.copy_api = target[0]
+    cfg.copy_model = target[2]
+    return cfg
+
+
+def _ai_rerank_summary(status: dict[str, Any] | None) -> dict[str, Any]:
+    status = status or {"status": AI_RERANK_RULES, "model": "", "scored": 0, "error": ""}
+    return {
+        "status": status["status"],
+        "model": status["model"],
+        "scored": int(status.get("scored") or 0),
+        "error": status.get("error") or "",
+    }
 
 
 def _build_silence_fallback_slices(
@@ -1744,6 +1866,8 @@ def analyze_livestream(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     min_sec = payload.get("min_sec", 10)
     max_sec = payload.get("max_sec", 32)
     custom_srt = payload.get("custom_srt")
+    ai_rerank = str(payload.get("ai_rerank") or AI_RERANK_RULES).strip()
+    ai_cfg: Any = None
 
     try:
         target_count = int(target_count)
@@ -1756,6 +1880,10 @@ def analyze_livestream(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("目标切片数量需在 1 至 8 之间。")
     if min_sec < 2 or max_sec > 180 or max_sec < min_sec:
         raise ValueError("切片时长范围无效，请确保 2 <= 最短秒数 <= 最长秒数 <= 180。")
+    if ai_rerank not in (AI_RERANK_MODEL, AI_RERANK_RULES):
+        raise ValueError("AI 高光复评选项无效。")
+    if ai_rerank == AI_RERANK_MODEL:
+        ai_cfg = parse_ai_config(payload.get("ai"))
 
     video_path, source_dict, sidecar_srt = _resolve_source(root, source_id, auto_prepare_demo=True)
     meta = _probe_media(video_path)
@@ -1809,6 +1937,14 @@ def analyze_livestream(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             "subtitle_count": 0,
             "cues": [],
             "slices": slices,
+            "ai_rerank": _ai_rerank_summary(
+                {
+                    "status": AI_RERANK_RULES,
+                    "model": "",
+                    "scored": 0,
+                    "error": "未检测到字幕，无法进行 AI 高光复评，已按音频停顿切分。" if ai_rerank == AI_RERANK_MODEL else "",
+                }
+            ),
         }
 
     effective_min_ms = min(round(min_sec * 1000), max(MIN_SLICE_MS, duration_ms - 100))
@@ -1902,7 +2038,21 @@ def analyze_livestream(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
-    selected = apply_nms(candidates, target_count=target_count, max_overlap_ratio=0.15)
+    rerank_status: dict[str, Any] | None = None
+    if ai_rerank == AI_RERANK_MODEL:
+        rerank_status = rerank_with_ai(candidates, duration_ms, str(source_dict.get("title") or ""), ai_cfg)
+
+    if rerank_status and rerank_status.get("status") == AI_RERANK_MODEL:
+        # Blended scores only exist for judged candidates; mixing them with raw rule scores
+        # would let unjudged windows outrank the model's picks. Judged windows come first,
+        # and unjudged ones only fill the remaining slots when the model falls short.
+        judged = [c for c in candidates if c.get("ai_score") is not None]
+        rest = [c for c in candidates if c.get("ai_score") is None]
+        selected = apply_nms(judged, target_count=target_count, max_overlap_ratio=0.15)
+        if len(selected) < target_count:
+            selected = apply_nms(rest, target_count=target_count, max_overlap_ratio=0.15, seed=selected)
+    else:
+        selected = apply_nms(candidates, target_count=target_count, max_overlap_ratio=0.15)
     for idx, item in enumerate(selected, start=1):
         item.pop("raw_total", None)
         item["slice_id"] = f"slice_{idx:02d}"
@@ -1915,6 +2065,7 @@ def analyze_livestream(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         "subtitle_count": len(cues),
         "cues": cues,
         "slices": selected,
+        "ai_rerank": _ai_rerank_summary(rerank_status),
     }
 
 

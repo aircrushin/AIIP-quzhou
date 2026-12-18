@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="content" font-family="Microsoft YaHei, Arial" font-size="32" fill="#F7F3EA">
+  <rect id="p06-bg" x="0" y="0" width="1920" height="1080" fill="#1C3D3A"/>
+
+  <g id="p06-head" data-pptx-bounds="128 96 820 280">
+    <text x="128" y="124" font-size="24" fill="#C99A4E" letter-spacing="4">05　Skill + MCP：她能被调用</text>
+    <text x="128" y="214" font-family="SimSun, Cambria" font-size="60" font-weight="bold" fill="#F7F3EA">Skill 挂载，MCP 调用</text>
+    <text x="128" y="270" font-size="28" fill="#A9BDB8">一个零依赖的包，一条能出片的线</text>
+    <text x="128" y="330" font-size="28" fill="#F7F3EA">渲染前必须<tspan fill="#C99A4E">人工确认</tspan>。</text>
+  </g>
+
+  <g id="p06-skill" data-pptx-bounds="128 370 760 380">
+    <text x="128" y="404" font-size="22" fill="#C99A4E" letter-spacing="2">Skill 包 · 零外部依赖</text>
+    <rect x="128" y="428" width="760" height="270" fill="#F7F3EA" fill-opacity="0.06"/>
+    <rect x="128" y="428" width="4" height="270" fill="#C99A4E"/>
+    <use data-icon="tabler-outline/package" x="156" y="446" width="32" height="32" fill="#C99A4E" stroke-width="2"/>
+    <text x="200" y="470" font-size="24" font-weight="bold" fill="#F7F3EA">skills/quyouli-ip/</text>
+    <text x="156" y="514" font-family="Consolas" font-size="22" fill="#F7F3EA">SKILL.md<tspan font-family="Microsoft YaHei, Arial" fill="#A9BDB8">　人格 · 意图路由</tspan></text>
+    <text x="156" y="550" font-family="Consolas" font-size="22" fill="#F7F3EA">persona.md<tspan font-family="Microsoft YaHei, Arial" fill="#A9BDB8">　视觉基因 · 底线</tspan></text>
+    <text x="156" y="586" font-family="Consolas" font-size="22" fill="#F7F3EA">quzhou-guide.md<tspan font-family="Microsoft YaHei, Arial" fill="#A9BDB8">　六县市区</tspan></text>
+    <text x="156" y="622" font-family="Consolas" font-size="22" fill="#F7F3EA">actions-and-scenes.md<tspan font-family="Microsoft YaHei, Arial" fill="#A9BDB8">　动作实景</tspan></text>
+    <text x="156" y="658" font-family="Consolas" font-size="22" fill="#F7F3EA">platforms.md<tspan font-family="Microsoft YaHei, Arial" fill="#A9BDB8">　六端规格</tspan></text>
+    <text x="156" y="694" font-family="Consolas" font-size="22" fill="#F7F3EA">studio_bridge.py<tspan font-family="Microsoft YaHei, Arial" fill="#A9BDB8">　仅标准库</tspan></text>
+    <text x="128" y="736" font-size="20" fill="#A9BDB8">导入：私有 Skill Hub · 帝王蟹对话导入 · OpenClaw 挂载</text>
+  </g>
+
+  <g id="p06-mcp" data-pptx-bounds="960 370 832 380">
+    <text x="960" y="404" font-size="22" fill="#C99A4E" letter-spacing="2">MCP 流水线 · 7 个工具</text>
+    <rect x="960" y="428" width="152" height="88" fill="#F7F3EA" fill-opacity="0.08" stroke="#C99A4E" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="1036" y="466" text-anchor="middle" font-size="20" font-weight="bold" fill="#F7F3EA">出题</text>
+    <text x="1036" y="496" text-anchor="middle" font-size="16" fill="#A9BDB8">@衢有礼</text>
+    <rect x="1130" y="428" width="152" height="88" fill="#F7F3EA" fill-opacity="0.08" stroke="#C99A4E" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="1206" y="466" text-anchor="middle" font-size="20" font-weight="bold" fill="#F7F3EA">排分镜</text>
+    <text x="1206" y="496" text-anchor="middle" font-size="16" fill="#A9BDB8">storyboard</text>
+    <rect x="1300" y="428" width="152" height="88" fill="#F7F3EA" fill-opacity="0.14" stroke="#C99A4E" stroke-width="2.5"/>
+    <text x="1376" y="466" text-anchor="middle" font-size="20" font-weight="bold" fill="#F7F3EA">人工确认</text>
+    <text x="1376" y="496" text-anchor="middle" font-size="16" fill="#A9BDB8">用户点头</text>
+    <rect x="1470" y="428" width="152" height="88" fill="#F7F3EA" fill-opacity="0.08" stroke="#C99A4E" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="1546" y="466" text-anchor="middle" font-size="20" font-weight="bold" fill="#F7F3EA">工坊渲染</text>
+    <text x="1546" y="496" text-anchor="middle" font-size="16" fill="#A9BDB8">confirmed</text>
+    <rect x="1640" y="428" width="152" height="88" fill="#F7F3EA" fill-opacity="0.08" stroke="#C99A4E" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="1716" y="466" text-anchor="middle" font-size="20" font-weight="bold" fill="#F7F3EA">回看</text>
+    <text x="1716" y="496" text-anchor="middle" font-size="16" fill="#A9BDB8">job</text>
+    <text x="1118" y="480" text-anchor="middle" font-size="20" fill="#C99A4E">→</text>
+    <text x="1288" y="480" text-anchor="middle" font-size="20" fill="#C99A4E">→</text>
+    <text x="1458" y="480" text-anchor="middle" font-size="20" fill="#C99A4E">→</text>
+    <text x="1628" y="480" text-anchor="middle" font-size="20" fill="#C99A4E">→</text>
+    <text x="960" y="566" font-size="22" fill="#F7F3EA">帝王蟹<tspan fill="#C99A4E"> ─── </tspan><tspan font-weight="bold">MCP（stdio）</tspan><tspan fill="#C99A4E"> ─── </tspan>本机工坊 · 同一队列</text>
+    <line x1="960" y1="600" x2="1792" y2="600" stroke="#F7F3EA" stroke-opacity="0.18" stroke-width="1.5"/>
+    <text x="960" y="642" font-size="20" fill="#A9BDB8">7 个工具</text>
+    <text x="960" y="682" font-family="Consolas" font-size="18" fill="#F7F3EA">overview · plan_copy · storyboard · render · job · campaigns · campaign</text>
+    <text x="960" y="722" font-size="18" fill="#A9BDB8">MCP 须与工坊同机运行，远程 Agent 访问不了本机素材与渲染队列。</text>
+  </g>
+
+  <g id="p06-band" data-pptx-bounds="0 760 1920 320">
+    <rect x="0" y="760" width="1920" height="320" fill="#F7F3EA"/>
+    <use data-icon="tabler-outline/shield-check" x="128" y="790" width="34" height="34" fill="#B83B2A" stroke-width="2"/>
+    <text x="176" y="818" font-size="24" font-weight="bold" fill="#1C3D3A">四条合规红线，写进人格</text>
+    <text x="128" y="878" font-size="22" fill="#B83B2A" font-weight="bold">01<tspan fill="#2A2A26" font-weight="normal">　惠民政策须附「以官方最新公告为准」</tspan></text>
+    <text x="128" y="916" font-size="22" fill="#B83B2A" font-weight="bold">02<tspan fill="#2A2A26" font-weight="normal">　鲜辣美食须标辣度与解辣搭子</tspan></text>
+    <text x="128" y="954" font-size="22" fill="#B83B2A" font-weight="bold">03<tspan fill="#2A2A26" font-weight="normal">　史实与传说分清，不编年份班次</tspan></text>
+    <text x="128" y="992" font-size="22" fill="#B83B2A" font-weight="bold">04<tspan fill="#2A2A26" font-weight="normal">　成稿保留「AI 数字人辅助生成」标识</tspan></text>
+    <line x1="960" y1="790" x2="960" y2="1014" stroke="#D8D2C4" stroke-width="1.5"/>
+    <use data-icon="tabler-outline/hand-stop" x="992" y="790" width="34" height="34" fill="#B83B2A" stroke-width="2"/>
+    <text x="1040" y="818" font-size="24" font-weight="bold" fill="#1C3D3A">渲染必须确认</text>
+    <text x="992" y="878" font-size="22" fill="#2A2A26">只有用户点头，AI 才开始渲染。</text>
+    <text x="992" y="916" font-size="22" fill="#6B6A62">工坊离线时，人格对话、分镜编排与合规自检仍可用。</text>
+    <text x="992" y="954" font-size="22" fill="#6B6A62">她不只是会写，她知道哪里不能写。</text>
+  </g>
+</svg>

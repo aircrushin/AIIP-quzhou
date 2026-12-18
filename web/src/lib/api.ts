@@ -115,67 +115,73 @@ export const checkPlanners = (token: string) => chatRequest<Connections>('status
 export const fetchPlannerModels = (token: string) => chatRequest<AgentModelCatalog>('models', {}, token);
 export const previewShots = (payload: ReturnType<typeof planPayload>, token: string) => chatRequest<ModelPreview>('preview', payload, token);
 export const planShots = (payload: ReturnType<typeof planPayload>, token: string, reviewed?: string) => chatRequest<Reply>('plan', payload, token, reviewed);
-export type ProviderStatus = { region: 'cn' | 'global'; minimax: boolean; sync: boolean; anam?: boolean };
+export type ProviderStatus = {
+  region: 'cn' | 'global'; minimax: boolean; sync: boolean; volc: boolean;
+  openrouter: boolean; openrouter_model: string;
+  volc_access_key: boolean; volc_secret_key: boolean; volc_sts_token: boolean; volc_app_id: boolean;
+  rtc_app_id: boolean; rtc_app_key: boolean; volc_role_url: boolean;
+};
 export type ProviderUpdate = {
   region?: ProviderStatus['region'];
   minimax_key?: string | null;
   sync_key?: string | null;
-  anam_key?: string | null;
+  openrouter_key?: string | null;
+  openrouter_model?: string;
+  volc_access_key?: string | null;
+  volc_secret_key?: string | null;
+  volc_sts_token?: string | null;
+  volc_app_id?: string | null;
+  rtc_app_id?: string | null;
+  rtc_app_key?: string | null;
+  volc_role_url?: string | null;
 };
 
-export type AnamAvatar = {
-  id: string;
+export type VolcPortrait = {
+  id: 'realistic' | 'virtual_3d';
+  label: string;
   display_name: string;
-  variant_name: string;
-  image_url: string;
-  is_custom: boolean;
+  path: string;
+  prepared_path?: string;
 };
-export type AnamVoice = {
-  id: string;
-  display_name: string;
-  gender: string;
-  country: string;
-  provider: string;
-  description: string;
-  is_chinese: boolean;
-};
-export type AnamLlm = { id: string; display_name: string; model_name: string; format: string };
-export type AnamPortrait = { id: 'realistic' | 'virtual_3d'; label: string; display_name: string; path: string };
-export type AnamConfig = {
+export type VolcConfig = {
   configured: boolean;
+  missing: string[];
+  wss_token: string;
+  avatar_image_url: string;
   default_system_prompt: string;
-  portraits: AnamPortrait[];
-  avatars: AnamAvatar[];
-  voices: AnamVoice[];
-  llms: AnamLlm[];
-  defaults: { avatar_id: string; voice_id: string; llm_id: string };
+  portraits: VolcPortrait[];
+  action_prompts: string[];
+  defaults: { avatar_type: string; output: string };
 };
-export type AnamSession = {
-  session_token: string;
-  avatar_id: string;
-  voice_id: string;
-  llm_id: string;
-  max_session_length_seconds: number;
+export type VolcAiConfig = {
+  copy_provider: string;
+  copy_key: string;
+  copy_model: string;
+  copy_api?: string;
+  openrouter_key?: string;
+};
+export type VolcVoiceEvent = { kind: string; type?: string; extra_data?: string; at?: number; code?: number; message?: string };
+export type VolcStatus = {
+  session_id: string;
+  live_id: string;
+  speaking: boolean;
+  closed: boolean;
+  error: string;
+  events: VolcVoiceEvent[];
 };
 
-function anamRequest<T>(action: 'anam-config' | 'anam-avatar' | 'anam-session', token: string, payload: object) {
+function volcRequest<T>(action: string, token: string, payload: object) {
   return requestJson<T>(`/local/chat/${action}`, {
     method: 'POST',
     redirect: 'error',
     mode: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...(token && { 'X-Studio-Token': token }) },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(action === 'anam-avatar' ? 70_000 : 30_000),
+    signal: AbortSignal.timeout(action === 'volc-chat' ? 180_000 : 30_000),
   });
 }
 
-export const fetchAnamConfig = (token: string) => anamRequest<AnamConfig>('anam-config', token, {});
-export const createAnamAvatar = (token: string, style: AnamPortrait['id']) =>
-  anamRequest<AnamAvatar>('anam-avatar', token, { style });
-export const createAnamSession = (
-  token: string,
-  payload: { avatar_id: string; voice_id: string; llm_id: string; system_prompt: string; max_session_length_seconds?: number },
-) => anamRequest<AnamSession>('anam-session', token, payload);
+export const fetchVolcConfig = (token: string) => volcRequest<VolcConfig>('volc-config', token, {});
 
 export const providerSettings = (token: string, update: ProviderUpdate = {}) =>
   requestJson<ProviderStatus>('/local/chat/provider-settings', {

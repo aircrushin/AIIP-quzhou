@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"
+     data-pptx-page-role="cover" font-family="Microsoft YaHei, Arial" font-size="32" fill="#F7F3EA">
+  <rect id="cover-bg" x="0" y="0" width="1920" height="1080" fill="#1C3D3A"/>
+
+  <g id="cover-portrait" data-pptx-bounds="1100 0 820 1080">
+    <svg x="1100" y="0" width="820" height="1080" viewBox="0 0.021 1 0.979"
+         preserveAspectRatio="none" overflow="hidden">
+      <image href="../images/IP主形象_衢有礼_写实版.png" x="0" y="0" width="1" height="1"
+             preserveAspectRatio="none"/>
+    </svg>
+    <rect x="1100" y="0" width="200" height="1080" fill="#1C3D3A" fill-opacity="0.62"/>
+    <rect x="1298" y="0" width="2" height="1080" fill="#C99A4E" fill-opacity="0.55"/>
+  </g>
+
+  <g id="cover-kicker" data-pptx-bounds="128 176 900 40">
+    <text x="128" y="205" font-size="26" fill="#C99A4E" letter-spacing="6">衢州文旅 AIIP · 决赛路演</text>
+  </g>
+
+  <g id="cover-title" data-pptx-bounds="128 200 1200 340">
+    <text x="128" y="340" font-family="SimSun, Cambria" font-size="120" font-weight="bold" fill="#F7F3EA">一揖有礼，</text>
+    <text x="128" y="492" font-family="SimSun, Cambria" font-size="120" font-weight="bold" fill="#F7F3EA">她把衢州<tspan fill="#C99A4E">讲给天下</tspan></text>
+  </g>
+
+  <g id="cover-subtitle" data-pptx-bounds="128 580 940 60">
+    <text x="128" y="620" font-family="SimSun, Cambria" font-size="40" fill="#A9BDB8">南孔圣地 · 衢州有礼</text>
+  </g>
+
+  <g id="cover-keywords" data-pptx-bounds="128 780 960 40">
+    <text x="128" y="808" font-size="26" fill="#F7F3EA" fill-opacity="0.9">一个能被认出的形象<tspan fill="#C99A4E">　/　</tspan>一张几乎为零的成本<tspan fill="#C99A4E">　/　</tspan>一个随时能对话的人</text>
+  </g>
+
+  <g id="cover-footer" data-pptx-bounds="128 930 640 80">
+    <line x1="128" y1="948" x2="128" y2="984" stroke="#B83B2A" stroke-width="4"/>
+    <text x="152" y="964" font-size="24" fill="#A9BDB8">AI 文旅数字人 IP 决赛路演 · 5 分钟</text>
+    <text x="152" y="998" font-size="24" fill="#A9BDB8">2026 · 衢州</text>
+  </g>
+
+  <g id="cover-signature" data-pptx-bounds="1244 984 560 60">
+    <text x="1804" y="1016" text-anchor="end" font-family="SimSun, Cambria" font-size="32" fill="#F7F3EA">衢有礼 QuYouli</text>
+  </g>
+</svg>

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from quzhou_ip import harness_history, local_harness, studio_chat
 from quzhou_ip.server.context import BaseStudioHandler, StudioContext
-from quzhou_ip.server.routes_anam import ANAM_PATHS, handle_anam
+from quzhou_ip.server.routes_volc import VOLC_PATHS, handle_volc
 from quzhou_ip.errors import ServiceError
 
 LOCAL_CHAT_PATHS = frozenset({
@@ -26,7 +26,7 @@ LOCAL_CHAT_PATHS = frozenset({
     '/local/chat/history/get',
     '/local/chat/history/update',
     '/local/chat/history/delete',
-}) | ANAM_PATHS
+}) | VOLC_PATHS
 
 
 def _stream_campaign(handler: BaseStudioHandler, ctx: StudioContext, payload: dict[str, Any], plan_campaign: Any) -> None:
@@ -156,8 +156,8 @@ def handle_local_chat(handler: BaseStudioHandler, ctx: StudioContext, path: str)
             except ValidationError:
                 handler.send_json({'error': '请检查服务区和 API Key 格式。'}, 400)
             return
-        if path in ANAM_PATHS:
-            handle_anam(handler, ctx, path, payload)
+        if path in VOLC_PATHS:
+            handle_volc(handler, ctx, path, payload)
             return
         if path == '/local/chat/models':
             handler.send_json(local_harness.all_models())

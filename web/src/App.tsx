@@ -8,7 +8,7 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 import { CampaignHistory, GenerationOptions, JobStatus } from '@/components/ControlSidebar';
 import { AssetLibrary, Storyboard } from '@/components/Storyboard';
 import { FinalsStoryboard } from '@/components/FinalsStoryboard';
-import { AnamLiveStage } from '@/components/AnamLiveStage';
+import { VolcLiveStage } from '@/components/VolcLiveStage';
 import { LiveSlicer } from '@/components/LiveSlicer';
 import { ReviewStage } from '@/components/ReviewStage';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -410,16 +410,36 @@ export default function App() {
                 onGenerate={() => void handleGenerate(draft)} isJobRunning={isJobRunning}
               />} />
             </Activity>
-            {view === 'anam' && (
-              <AnamLiveStage
+            {view === 'volc' && (
+              <VolcLiveStage
                 token={settings.token.trim()}
                 portraitUrl={overview.persona.portrait_url}
-                keySaved={Boolean(savedProviders?.anam)}
+                keySaved={Boolean(savedProviders?.volc)}
+                aiSettings={{
+                  copy_provider: settings.copy_provider,
+                  copy_key: settings.copy_key,
+                  copy_model: settings.copy_model,
+                  copy_api: settings.copy_api,
+                }}
                 onOpenSettings={() => { window.location.hash = 'settings'; }}
               />
             )}
             {view === 'live' && (
-              <LiveSlicer token={settings.token.trim()} onSelectCampaign={openCampaign} />
+              <LiveSlicer
+                token={settings.token.trim()}
+                aiSettings={{
+                  copy_provider: settings.copy_provider,
+                  copy_api: settings.copy_api,
+                  copy_model: settings.copy_model,
+                  copy_key: settings.copy_key,
+                }}
+                savedOpenrouter={{
+                  configured: savedProviders?.openrouter === true,
+                  model: savedProviders?.openrouter_model ?? '',
+                }}
+                onOpenSettings={() => { window.location.hash = 'settings'; }}
+                onSelectCampaign={openCampaign}
+              />
             )}
             {view === 'history' && (overview.finals || overview.capabilities.showcase_url) && (
               <div className="flex flex-wrap items-center gap-4 text-sm">

@@ -9,7 +9,7 @@ import type { OverviewPayload } from '@/types/studio';
 const pages = {
   create: { label: '与小礼创作', icon: MessageCircle },
   clip: { label: '单片精剪', icon: Clapperboard },
-  anam: { label: '实时互动', icon: Headset },
+  volc: { label: '实时互动', icon: Headset },
   live: { label: 'AI 直播切片', icon: Radio },
   history: { label: '我的作品', icon: GalleryHorizontalEnd },
   library: { label: 'IP 资产', icon: Library },
@@ -28,7 +28,7 @@ export type StudioView = keyof typeof pages | keyof typeof subpages | AssetView;
 
 function sectionFor(view: StudioView): keyof typeof pages {
   if (isAssetView(view)) return 'library';
-  return view === 'clip' || view === 'anam' || view === 'live' || view === 'create' || view === 'history' || view === 'settings' ? view : subpages[view];
+  return view === 'clip' || view === 'volc' || view === 'live' || view === 'create' || view === 'history' || view === 'settings' ? view : subpages[view];
 }
 
 export function isAssetView(view: string): view is AssetView {
@@ -36,7 +36,8 @@ export function isAssetView(view: string): view is AssetView {
 }
 
 export function currentView(): StudioView {
-  const key = window.location.hash.slice(1);
+  const rawKey = window.location.hash.slice(1);
+  const key = rawKey === 'anam' ? 'volc' : rawKey;
   return isAssetView(key) || Object.prototype.hasOwnProperty.call(subpages, key) || Object.prototype.hasOwnProperty.call(pages, key) ? key as StudioView : 'create';
 }
 
@@ -93,7 +94,7 @@ export function StudioSidebar({ overview, view }: Pick<Props, 'overview' | 'view
         <nav aria-label="工坊导航" className={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-4 ${compact ? 'px-2' : 'px-3'}`}>
           {navItem('create')}
           {canClip && navItem('clip')}
-          {navItem('anam')}
+          {navItem('volc')}
           {navItem('live')}
           {navItem('history')}
           {navItem('library')}

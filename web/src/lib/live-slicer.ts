@@ -46,6 +46,25 @@ export interface LiveSliceCandidate {
   hashtags: string[];
   copy_caption: string;
   cover_time_ms: number;
+  rule_score?: number;
+  ai_score?: number;
+  ai_breakdown?: LiveSliceScoreBreakdown;
+}
+
+export type LiveAiRerankMode = 'rules' | 'model';
+
+export interface LiveAiConfig {
+  copy_provider: string;
+  copy_api: string;
+  copy_model: string;
+  copy_key: string;
+}
+
+export interface LiveAiRerankStatus {
+  status: LiveAiRerankMode | string;
+  model: string;
+  scored: number;
+  error: string;
 }
 
 export interface LiveAnalyzePayload {
@@ -54,6 +73,8 @@ export interface LiveAnalyzePayload {
   min_sec?: number;
   max_sec?: number;
   custom_srt?: string;
+  ai_rerank?: LiveAiRerankMode;
+  ai?: LiveAiConfig;
 }
 
 export interface LiveAnalyzeResult {
@@ -64,6 +85,7 @@ export interface LiveAnalyzeResult {
   subtitle_count: number;
   cues: SubtitleCue[];
   slices: LiveSliceCandidate[];
+  ai_rerank?: LiveAiRerankStatus;
 }
 
 export type LiveAspectMode = '9:16' | 'keep';
@@ -130,6 +152,7 @@ export interface SliceValidationResult {
 }
 
 export const DEMO_LIVE_SOURCE_ID = 'demo:quyouli_live_replay';
+export const LIVE_AI_DEFAULT_MODEL = 'z-ai/glm-5.3-flash';
 export const MIN_SLICE_DURATION_MS = 500;
 export const MAX_EXPORT_SLICE_COUNT = 12;
 
@@ -211,6 +234,20 @@ export async function uploadLiveSource(
   return data as LiveSource;
 }
 
+export function buildAnalyzePayload(
+  sourceId: string,
+  targetCount: number,
+  aiRerank: LiveAiRerankMode,
+  ai: LiveAiConfig | undefined,
+): LiveAnalyzePayload {
+  // `ai` is omitted when the key lives only on this Mac: the backend fills it from saved settings.
+  return {
+    source_id: sourceId,
+    target_count: targetCount,
+    ...(aiRerank === 'model' ? { ai_rerank: 'model' as const, ...(ai?.copy_key.trim() ? { ai } : {}) } : {}),
+  };
+}
+
 export async function analyzeLiveSource(
   payload: LiveAnalyzePayload,
   token: string,
@@ -225,7 +262,7 @@ export async function analyzeLiveSource(
       },
       body: JSON.stringify(payload),
     },
-    90_000,
+    150_000,
   );
 }
 
@@ -359,4 +396,11 @@ export function buildSliceCopyText(slice: {
     text = `${text}${DEFAULT_DISCLOSURE}`;
   }
   return text;
+}
+
+export function pickAutoLoadDemoSourceId(
+  sources: Array<Pick<LiveSource, 'source_id' | 'available'>>,
+): string | null {
+  const demo = sources.find((item) => item.source_id === DEMO_LIVE_SOURCE_ID);
+  return demo?.available ? demo.source_id : null;
 }
