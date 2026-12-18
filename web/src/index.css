@@ -61,6 +61,73 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+  @keyframes live-feed-in {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+        }
+    to {
+      opacity: 1;
+      translate: 0 0;
+        }
+    }
+  @keyframes live-pop {
+    0% {
+      opacity: 0;
+      scale: 0.6;
+        }
+    60% {
+      opacity: 1;
+      scale: 1.08;
+        }
+    to {
+      opacity: 1;
+      scale: 1;
+        }
+    }
+  @keyframes live-rise {
+    from {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+        }
+    to {
+      opacity: 0;
+      translate: 0 -180px;
+      scale: 1.6;
+        }
+    }
+  @keyframes live-gift {
+    0% {
+      opacity: 0;
+      translate: 0 40px;
+      scale: 0.4;
+        }
+    20% {
+      opacity: 1;
+      scale: 1.2;
+        }
+    70% {
+      opacity: 1;
+      scale: 1;
+      translate: 0 -40px;
+        }
+    to {
+      opacity: 0;
+      translate: 0 -120px;
+      scale: 0.9;
+        }
+    }
+  @keyframes live-halo {
+    0%, to {
+      opacity: 0.55;
+      scale: 1;
+        }
+    50% {
+      opacity: 1;
+      scale: 1.06;
+        }
+    }
   @keyframes skeleton {
   to {
     background-position: -200% 0;
